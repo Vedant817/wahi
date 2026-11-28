@@ -30,8 +30,8 @@ const slides = [
     "Pilot hypotheses: 60% of repeat bookings start from memory; 80% settle in one worker interaction; fewer than 10% abandon readback. No pilot results exist yet.",
   ]],
   ["No keys today. Real costs to validate next.", "Dependencies and risks", [
-    "React, TypeScript, Vite, bundled fonts, browser Web Speech and local browser storage. Docker Compose starts the main screen without secrets.",
-    "Browser speech availability, accent quality and language voices vary by device; recognition may require internet and process audio at the browser provider. A Hindi voice must be installed for Hindi readback.",
+    "React, TypeScript, Vite, browser recording, local Whisper tiny transcription, espeak-ng readback and local browser storage. Docker Compose starts the main screen without secrets.",
+    "The free speech model downloads once, then transcribes on CPU in the local Docker service. Audio is not retained. Accuracy varies; local fallback voices are robotic. Native browser recognition, when used, may process audio at its provider.",
     "Production needs consent, private authenticated data transport and reliable speech. Real keypad-phone delivery would introduce telecom and speech-provider costs. No external public relay is enabled.",
   ]],
   ["Prove the conversation before scaling.", "Validation and next milestone", [

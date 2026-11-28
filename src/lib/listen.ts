@@ -1,5 +1,6 @@
 import type { Language } from "../types";
 import { detectLanguage } from "./parse";
+import { listenAutomatically } from "./local-speech";
 
 export class ListenError extends Error {
   code: string;
@@ -27,6 +28,9 @@ export type ListenOptions = {
   fallbackOnError?: boolean;
   lang?: string;
   onInterim?: (text: string) => void;
+  onProcessing?: () => void;
+  onRecording?: () => void;
+  transport?: "auto" | "browser";
 };
 
 export type ListenHandle = {
@@ -55,6 +59,7 @@ function demoResult(text: string): ListenResult {
 }
 
 export function listen(opts: ListenOptions): ListenHandle {
+  if (!opts.demo && opts.transport === "auto") return listenAutomatically(opts);
   const SR = typeof window !== "undefined" ? (window.SpeechRecognition ?? window.webkitSpeechRecognition) : undefined;
   const useDemo = opts.demo === true;
   if (!useDemo && !SR) return { promise: Promise.reject(new ListenError("unsupported")), stop: () => {}, cancel: () => {} };
@@ -214,7 +219,7 @@ export function listen(opts: ListenOptions): ListenHandle {
         return;
       }
       if (code === "not-allowed" || code === "service-not-allowed") {
-        fail("not-allowed");
+        fail(code);
         return;
       }
       fail(code);

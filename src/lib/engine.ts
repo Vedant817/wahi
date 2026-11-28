@@ -38,6 +38,7 @@ import { listen, ListenError, speechSupported, type ListenHandle, type ListenRes
 import { blendProfiles, compareProfiles, MicMonitor } from "./mic";
 import { initVoices, speak, stopSpeaking, voiceSummary, type SpeakHandle } from "./speech";
 import { WahiStore } from "./store";
+import { speechErrorMessage } from "./speech-errors";
 
 export type EngineRole = "stage" | "customer" | "worker";
 
@@ -558,9 +559,10 @@ export class WahiEngine {
       this.mic.stopProfile();
       if (run !== this.runId) return;
       const code = err instanceof ListenError ? err.code : "unknown";
+      this.log(`Speech capture error · ${code}`);
 
       if (code === "not-allowed" && !this.demoFlow) {
-        this.fail(run, "Speech permission denied. Allow microphone access or choose a labelled scripted example.");
+        this.fail(run, speechErrorMessage(code));
         return;
       }
 
@@ -572,7 +574,7 @@ export class WahiEngine {
         return;
       }
 
-      this.fail(run, copy(this.lang, "noSpeech"));
+      this.fail(run, speechErrorMessage(code));
     }
   };
 
@@ -1083,11 +1085,6 @@ export class WahiEngine {
       scripted !== undefined ||
       (!opts.forceReal && this.demoFlow);
 
-    if (!useDemo && !speechSupported()) {
-      if (kind === "order") throw new ListenError("unsupported");
-      return null;
-    }
-
     if (useDemo) {
       const text = scripted ?? opts.demoDefault;
       await pause(opts.long ? 1150 : 850);
@@ -1107,7 +1104,15 @@ export class WahiEngine {
       timeoutMs: opts.timeoutMs,
       demo: false,
       fallbackOnError: false,
+      transport: "auto",
+      onRecording: () => {
+        this.mic.clearSilence();
+        if (opts.run === this.runId) this.setView({ note: "Recording locally. Speak, then tap the button again when finished. The transcript appears after recording stops." });
+      },
       lang: this.lang === "en" ? "en-IN" : "hi-IN",
+      onProcessing: () => {
+        if (opts.run === this.runId) this.setView({ phase: "thinking", prompt: "Transcribing on this computer…", note: "Usually a few seconds. This request stops after 30 seconds; Reset demo cancels it." });
+      },
       onInterim: (text) => {
         if (opts.run === this.runId) this.setView({ transcript: text });
       },
@@ -1118,7 +1123,12 @@ export class WahiEngine {
       return result;
     } catch (error) {
       if (kind === "order") throw error;
-      this.log(`No recognised reply · ${kind}`);
+      const code = error instanceof ListenError ? error.code : "unknown";
+      this.log(`No recognised reply · ${kind} · ${code}`);
+      if (!["no-speech", "aborted"].includes(code)) {
+        this.fail(opts.run, speechErrorMessage(code));
+        this.cancel();
+      }
       return null;
     } finally {
       if (this.listenHandle === handle) this.listenHandle = null;

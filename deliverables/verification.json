@@ -1,9 +1,9 @@
 {
-  "at": "2026-11-28T09:16:59.272Z",
+  "at": "2026-11-28T09:58:04.632Z",
   "tests": {
-    "passed": 59,
+    "passed": 65,
     "failed": 0,
-    "files": 6
+    "files": 7
   },
   "audit": {
     "info": 0,
@@ -13,46 +13,78 @@
     "critical": 0,
     "total": 0
   },
-  "docker": {
-    "Command": "\"/docker-entrypoint.…\"",
-    "CreatedAt": "2026-11-28 14:45:47 +0530 IST",
-    "Engine": "",
-    "ExitCode": 0,
-    "Health": "healthy",
-    "ID": "6e1d32119f2a",
-    "Image": "wahi-wahi",
-    "Labels": "maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>,com.docker.compose.container-number=1,com.docker.compose.image=sha256:c30531d11d223b8eb8e89d0051b813cb872ad3accca527c84cb527cb2902242c,com.docker.compose.oneoff=False,com.docker.compose.project=wahi,com.docker.compose.project.config_files=C:\\Users\\vedan\\.t3\\projects\\wahi\\docker-compose.yml,com.docker.compose.service=wahi,desktop.docker.io/ports/80/tcp=:3000,com.docker.compose.config-hash=8f95afedbf3a978b73ec85f4d56ac36552c2c9e17ffc78e65a95b76455bb4d79,com.docker.compose.depends_on=,com.docker.compose.project.working_dir=C:\\Users\\vedan\\.t3\\projects\\wahi,com.docker.compose.replace=wahi-1,com.docker.compose.version=5.7.1,desktop.docker.io/ports.scheme=v2",
-    "LocalVolumes": "0",
-    "Mounts": "",
-    "Name": "wahi-wahi-1",
-    "Names": "wahi-wahi-1",
-    "Networks": "wahi_default",
-    "Ports": "0.0.0.0:3000->80/tcp, [::]:3000->80/tcp",
-    "Project": "wahi",
-    "Publishers": [
-      {
-        "URL": "0.0.0.0",
-        "TargetPort": 80,
-        "PublishedPort": 3000,
-        "Protocol": "tcp"
-      },
-      {
-        "URL": "::",
-        "TargetPort": 80,
-        "PublishedPort": 3000,
-        "Protocol": "tcp"
-      }
-    ],
-    "RunningFor": "About a minute ago",
-    "Service": "wahi",
-    "Size": "0B",
-    "State": "running",
-    "Status": "Up About a minute (healthy)"
-  },
+  "docker": [
+    {
+      "Command": "\"uvicorn backend.app…\"",
+      "CreatedAt": "2026-11-28 15:23:28 +0530 IST",
+      "Engine": "",
+      "ExitCode": 0,
+      "Health": "healthy",
+      "ID": "acb3c7d77671",
+      "Image": "wahi-speech",
+      "Labels": "com.docker.compose.depends_on=,com.docker.compose.project=wahi,com.docker.compose.project.config_files=C:\\Users\\vedan\\.t3\\projects\\wahi\\docker-compose.yml,com.docker.compose.project.working_dir=C:\\Users\\vedan\\.t3\\projects\\wahi,com.docker.compose.version=5.7.1,desktop.docker.io/ports.scheme=v2,com.docker.compose.image=sha256:d91df656d64e5372cbed7e3d3da299eb270bb9834219d42d7500d9d459478536,com.docker.compose.oneoff=False,com.docker.compose.replace=speech-1,com.docker.compose.service=speech,com.docker.compose.config-hash=5c2a0660d33c1f2c515a14dcdcfcecb958c5d1808d7705d5042492a1bd5e942f,com.docker.compose.container-number=1",
+      "LocalVolumes": "1",
+      "Mounts": "wahi_speech-mo…",
+      "Name": "wahi-speech-1",
+      "Names": "wahi-speech-1",
+      "Networks": "wahi_default",
+      "Ports": "8000/tcp",
+      "Project": "wahi",
+      "Publishers": [
+        {
+          "URL": "",
+          "TargetPort": 8000,
+          "PublishedPort": 0,
+          "Protocol": "tcp"
+        }
+      ],
+      "RunningFor": "4 minutes ago",
+      "Service": "speech",
+      "Size": "0B",
+      "State": "running",
+      "Status": "Up 4 minutes (healthy)"
+    },
+    {
+      "Command": "\"/docker-entrypoint.…\"",
+      "CreatedAt": "2026-11-28 15:27:55 +0530 IST",
+      "Engine": "",
+      "ExitCode": 0,
+      "Health": "healthy",
+      "ID": "8af5a30178bd",
+      "Image": "wahi-wahi",
+      "Labels": "desktop.docker.io/ports/80/tcp=:3000,com.docker.compose.config-hash=8f95afedbf3a978b73ec85f4d56ac36552c2c9e17ffc78e65a95b76455bb4d79,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.oneoff=False,com.docker.compose.project=wahi,com.docker.compose.project.config_files=C:\\Users\\vedan\\.t3\\projects\\wahi\\docker-compose.yml,com.docker.compose.project.working_dir=C:\\Users\\vedan\\.t3\\projects\\wahi,maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>,com.docker.compose.image=sha256:21e51f0586fd8db1e078d766d41e90e35ea1dbc13f6393ba3ea9efaea3b35561,com.docker.compose.replace=wahi-1,com.docker.compose.service=wahi,com.docker.compose.version=5.7.1,desktop.docker.io/ports.scheme=v2",
+      "LocalVolumes": "0",
+      "Mounts": "",
+      "Name": "wahi-wahi-1",
+      "Names": "wahi-wahi-1",
+      "Networks": "wahi_default",
+      "Ports": "0.0.0.0:3000->80/tcp, [::]:3000->80/tcp",
+      "Project": "wahi",
+      "Publishers": [
+        {
+          "URL": "0.0.0.0",
+          "TargetPort": 80,
+          "PublishedPort": 3000,
+          "Protocol": "tcp"
+        },
+        {
+          "URL": "::",
+          "TargetPort": 80,
+          "PublishedPort": 3000,
+          "Protocol": "tcp"
+        }
+      ],
+      "RunningFor": "9 seconds ago",
+      "Service": "wahi",
+      "Size": "0B",
+      "State": "running",
+      "Status": "Up 8 seconds (healthy)"
+    }
+  ],
   "pdf": {
     "pages": 7,
     "textExtractedOnAllPages": true,
-    "bytes": 9779
+    "bytes": 9831
   },
   "browser": {
     "scriptedColourRepair": "Yellow",
@@ -64,10 +96,16 @@
     "overflowAt390px": false
   },
   "human": {
-    "liveRecognition": "pending",
+    "liveRecognition": "user reported a stall before latest repair; retry pending",
     "audibleEnglish": "pending",
-    "audibleHindi": "unavailable: no Hindi voice exposed in this T3 browser",
+    "audibleHindi": "local synthesis available; human listening pending",
     "spokenBargeIn": "pending"
+  },
+  "localSpeech": {
+    "engine": "faster-whisper tiny",
+    "tts": "espeak-ng",
+    "backendTests": 12,
+    "browserbase": "generated microphone fixture returned matching UI transcript; not human speech proof"
   },
   "publication": {
     "hostedCI": "not run",
@@ -76,9 +114,12 @@
   },
   "sha256": {
     "package-lock.json": "eafc3c1a53c265750c2d3f8646b91e649ae570980c61945b9ae5bf0516947a49",
-    "src/lib/engine.ts": "6aaf5076dcf8f0f4d520936b90087c574fdad9f478fdc394d417ee0f4c4fa2b9",
+    "src/lib/engine.ts": "df1eac331ffb79c70e4cbd9721ffa369dc4cc344ac77b5664fa68887cbe00fd8",
     "src/lib/parse.ts": "199d2135426a5192baaa70996a69a6eab7f14a5a285f2f9ff7b92d9242fbb76d",
-    "deliverables/WAHI_Pitch_Deck.pdf": "a616606499645ad612a4590a0d496535dc180c5db4f6fb9a68bc05ac4c800047",
+    "src/lib/local-speech.ts": "a08fd84c50ed7edb68082fa22ae6c66d0457c5cec94445e5b2c3987831a0cdae",
+    "backend/app.py": "af5ddf783a86d4ec1d5829082813cad2f53a5ffd6d586939488fb42a3529fda8",
+    "backend/requirements.txt": "33d5aefd66b10822dd3992666603946bd758465b3ce5b9577343392909509235",
+    "deliverables/WAHI_Pitch_Deck.pdf": "5c51c4358f5513ce138a8236c53223419b050f2f515336daebb82868239730a7",
     "deliverables/WAHI_SCRIPTED_SILENT_Walkthrough.mp4": "64e3f35a98545515f2dc37a7d8a75ff5ab1858ccd90d1d4811447c1b55819249"
   }
 }

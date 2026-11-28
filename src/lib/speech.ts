@@ -106,11 +106,16 @@ export function speak(text: string, opts: SpeakOptions): SpeakHandle {
   let resolvePromise: (value: SpeakResult) => void = () => {};
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let utterance: SpeechSynthesisUtterance | null = null;
+  let localAudio: HTMLAudioElement | null = null;
+  let audioUrl: string | null = null;
+  const controller = new AbortController();
 
   const finish = (ok: boolean) => {
     if (settled) return;
     settled = true;
     if (timeout) clearTimeout(timeout);
+    controller.abort();
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
     resolvePromise({ ok, cancelled });
   };
 
@@ -121,6 +126,7 @@ export function speak(text: string, opts: SpeakOptions): SpeakHandle {
   const cancel = () => {
     if (settled) return;
     cancelled = true;
+    localAudio?.pause();
     try {
       if (utterance) {
         utterance.onend = null;
@@ -133,7 +139,7 @@ export function speak(text: string, opts: SpeakOptions): SpeakHandle {
     finish(false);
   };
 
-  if (opts.muted || !synthAvailable() || !text.trim()) {
+  if (opts.muted || !text.trim()) {
     const wait = Math.max(700, Math.min(2400, estimateDuration(text) * (opts.muted ? 0.7 : 0.55)));
     timeout = setTimeout(() => finish(Boolean(opts.muted)), wait);
     return {
@@ -145,12 +151,30 @@ export function speak(text: string, opts: SpeakOptions): SpeakHandle {
     };
   }
 
+  const voice = pickVoice(opts.lang);
+  if (!voice) {
+    timeout = setTimeout(() => { localAudio?.pause(); finish(false); }, 30000);
+    void fetch("/api/speak", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, language: opts.lang }), signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) { finish(false); return; }
+      const blob = await response.blob();
+      if (settled) return;
+      audioUrl = URL.createObjectURL(blob);
+      localAudio = new Audio(audioUrl);
+      localAudio.onended = () => finish(true);
+      localAudio.onerror = () => finish(false);
+      await localAudio.play();
+      opts.onStart?.();
+    }).catch(() => finish(false));
+    return { promise, cancel, get cancelled() { return cancelled; } };
+  }
+
   const synth = window.speechSynthesis;
   try {
     if (synth.speaking || synth.pending) synth.cancel();
     utterance = new SpeechSynthesisUtterance(text);
-    const voice = pickVoice(opts.lang);
-    if (!voice) { finish(false); return { promise, cancel, get cancelled() { return cancelled; } }; }
     utterance.voice = voice;
     utterance.lang = opts.lang === "hi" ? "hi-IN" : "en-IN";
     utterance.rate = opts.rate ?? (opts.lang === "hi" ? 0.92 : 0.97);

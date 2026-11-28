@@ -31,6 +31,9 @@ export function CustomerPhone({ snap, engine }: { snap: EngineSnapshot; engine: 
   if (isSent) {
     label = accepted ? "हो गया" : "कॉल";
     hint = accepted ? "tap for another order" : queued ? "signal ka wait" : "please wait";
+  } else if (view.phase === "thinking") {
+    label = "समझ रहे";
+    hint = "please wait";
   } else if (view.phase === "listening") {
     label = "सुन रहे";
     hint = "tap to stop";
@@ -69,6 +72,7 @@ export function CustomerPhone({ snap, engine }: { snap: EngineSnapshot; engine: 
   if (isSent) prompt = accepted ? "सलीम ने ऑर्डर ले लिया।" : queued ? "सिग्नल का इंतज़ार।" : "सलीम को कॉल जा रही है।";
 
   const onBol = () => {
+    if (view.phase === "thinking") return;
     if (isSent && !accepted) return;
     void engine.bol();
   };
@@ -116,7 +120,7 @@ export function CustomerPhone({ snap, engine }: { snap: EngineSnapshot; engine: 
             data-state={view.phase}
             style={{ "--level": view.micLevel } as CSSProperties}
             onClick={onBol}
-            disabled={isSent && !accepted}
+            disabled={(isSent && !accepted) || view.phase === "thinking"}
             aria-label={
               view.phase === "confirm"
                 ? "भेज दो"

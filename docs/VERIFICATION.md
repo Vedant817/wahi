@@ -1,4 +1,8 @@
-# Verification evidence — 28 November 2026
+# Latest speech repair integration
+
+The browser-only baseline below was superseded by the Brave repair: 65 frontend tests across seven files and 12 backend tests pass. Docker now includes a local CPU Whisper transcription service and espeak-ng readback. Browserbase remote synthetic microphone upload and displayed transcript passed; user live microphone verification is still pending after a reported stall. No Hindi OS voice is exposed, but local synthesized Hindi is available. See [BRAVE_FIX.md](BRAVE_FIX.md) and refreshed deliverables/verification.json for current evidence. The historical silent walkthrough records the earlier UI; it is not a recording of this new speech backend.
+
+# Earlier browser-only verification — 28 November 2026
 
 ## Integrated local checks
 

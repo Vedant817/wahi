@@ -7,6 +7,7 @@ const base = process.env.GITHUB_ACTIONS ? "/wahi/" : "/";
 export default defineConfig({
   base,
   plugins: [react()],
+  server: { proxy: { "/api": "http://localhost:3000" } },
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",

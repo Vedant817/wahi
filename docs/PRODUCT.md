@@ -30,3 +30,6 @@ Priya repeats a Diwali blouse alteration. Mummy shares the handset but owns a se
 Delivered: browser prototype, same-origin two-window transport, regression suite, CI definition, Docker packaging, product/architecture/QA docs, reproducible text-readable PDF deck and labelled local walkthrough. No public relay exists. No measured speech accuracy, genuine speaker identity verification, physical-phone synchronization, real telephone call or pilot outcome is claimed.
 
 Remaining release gates: live voice and listening checks by a human, Hindi device voice availability, final repository publication, YouTube upload and explicit portal submission. See VERIFICATION.md and SUBMISSION.md.
+
+
+Brave integration update: local CPU Whisper ASR and espeak-ng TTS now supplement browser recording/voices. This fixes reliance on Brave’s unavailable recognition service. Model download happens once, readiness is explicit, and transcription has a 30-second deadline. See BRAVE_FIX.md; no human accuracy result is claimed.

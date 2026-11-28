@@ -5,3 +5,5 @@
 - `verification.json`: machine check summary and hashes; human voice results are separate and pending.
 
 No YouTube publication or hackathon portal submission has occurred. Review and record a live voice segment before claiming an end-to-end live demo. Use the guided browser panel to export self-reported verification results.
+
+The speech backend and readiness UI were added after the silent video was recorded. See docs/BRAVE_FIX.md for Browserbase synthetic speech-path evidence; the existing video does not demonstrate that backend.

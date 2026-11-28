@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listVoices, speak } from "../lib/speech";
 import { speechSupported } from "../lib/listen";
+import type { LocalSpeechStatus } from "../lib/local-speech";
 
 const steps = [
   ["voice", "Live voice", "Reset demo, turn off Silent walkthrough, tap बोल. Say: wahi blouse, waist thoda loose, kal shaam. Check the faint transcript matches your words."],
@@ -12,7 +13,7 @@ const steps = [
   ["offline", "Queue until signal", "Reset, run Signal lost. This example simulates offline input. Check no call rings while queued. Restore signal and check it rings."],
 ] as const;
 
-export function VerificationPanel() {
+export function VerificationPanel({ service }: { service: LocalSpeechStatus }) {
   const [checks, setChecks] = useState<Record<string, string>>({});
   const [voices, setVoices] = useState(listVoices);
   const [diagnostic, setDiagnostic] = useState("Choose a check when you are ready. These checks do not send an order.");
@@ -36,10 +37,10 @@ export function VerificationPanel() {
     setDiagnostic(result.ok ? "Speech playback completed. Only you can confirm that the line was audible and understandable." : "Speech playback failed. Enable a matching device voice or try another supported browser.");
   };
   const exportReport = () => {
-    const data = { kind: "user-reported verification", at: new Date().toISOString(), browser: navigator.userAgent, secureContext: isSecureContext, speechRecognition: speechSupported(), voices, checks };
+    const data = { kind: "user-reported verification", at: new Date().toISOString(), browser: navigator.userAgent, secureContext: isSecureContext, speechRecognition: speechSupported(), localSpeech: service, voices, checks };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = "wahi-user-verification.json"; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return <details className="verification" id="verify"><summary>Verify with me <span>Live voice, readback, corrections and delivery</span></summary><div className="verify-content"><h2>Your browser readiness</h2><p>Secure context: {isSecureContext ? "yes" : "no — use HTTPS or localhost"}. Speech recognition: {speechSupported() ? "API available; live input still needs verification" : "unavailable in this browser"}. Hindi voice: {voices.some(v => v.lang.toLowerCase().startsWith("hi")) ? "available" : "not detected"}.</p><div className="verify-actions"><button onClick={() => void testMic()}>Check microphone permission</button><button onClick={() => void testVoice("hi")}>Play Hindi test line</button><button onClick={() => void testVoice("en")}>Play English test line</button><button onClick={exportReport}>Download my results</button></div><p className="diagnostic" role="status">{diagnostic}</p><p>Use headphones for the live test. The browser may send speech to its recognition provider. Your selections below are self-reported results for this session.</p><ol>{steps.map(([id, title, body]) => <li key={id}><div><strong>{title}</strong><p>{body}</p></div><label><span className="sr-only">Result for {title}</span><select value={checks[id] ?? "pending"} onChange={event => setChecks(previous => ({ ...previous, [id]: event.target.value }))}><option value="pending">Not checked</option><option value="pass">I verified this</option><option value="fail">Needs a fix</option></select></label></li>)}</ol></div></details>;
+  return <details className="verification" id="verify"><summary>Verify with me <span>Live voice, readback, corrections and delivery</span></summary><div className="verify-content"><h2>Your browser readiness</h2><p>Secure context: {isSecureContext ? "yes" : "no — use HTTPS or localhost"}. Speech recognition: {speechSupported() ? "Browser API exposed; service may be unavailable in Brave" : "browser API unavailable; use local speech"}. Hindi voice: {voices.some(v => v.lang.toLowerCase().startsWith("hi")) ? "device voice available" : service.ttsAvailable ? "local synthesized voice available" : "not detected"}.</p><div className="verify-actions"><button onClick={() => void testMic()}>Check microphone permission</button><button onClick={() => void testVoice("hi")}>Play Hindi test line</button><button onClick={() => void testVoice("en")}>Play English test line</button><button onClick={exportReport}>Download my results</button></div><p className="diagnostic" role="status">{diagnostic}</p><p>Use headphones for the live test. When Local speech is Ready, microphone audio is sent only to this computer’s transcription service and is not retained. Native browser recognition, when used, may send audio to its provider. Local fallback readback is a robotic synthesized voice. Your selections below are self-reported results for this session.</p><ol>{steps.map(([id, title, body]) => <li key={id}><div><strong>{title}</strong><p>{body}</p></div><label><span className="sr-only">Result for {title}</span><select value={checks[id] ?? "pending"} onChange={event => setChecks(previous => ({ ...previous, [id]: event.target.value }))}><option value="pending">Not checked</option><option value="pass">I verified this</option><option value="fail">Needs a fix</option></select></label></li>)}</ol></div></details>;
 }

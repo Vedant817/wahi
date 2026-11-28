@@ -16,6 +16,7 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npm run deck
       - run: docker compose up --build -d --wait
+      - run: docker compose exec -T speech python -m unittest backend.test_app -v
       - run: curl --fail http://localhost:3000/
       - if: always()
         run: docker compose down

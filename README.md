@@ -4,7 +4,7 @@ A voice-first prototype for changing a repeat tailoring order in Hindi, Hinglish
 
 ## Start without keys
 
-Requires Docker with its engine running:
+Requires Docker with its engine running. The first build downloads the CPU speech dependencies and a free multilingual Whisper tiny model; it is cached in a Docker volume. Wait for **Local speech: Ready** before speaking:
 
 ```sh
 docker compose up --build
@@ -23,7 +23,7 @@ Open the localhost address Vite prints. `npm test` runs parser and conversation 
 
 ## Try it
 
-Allow the microphone in desktop Chrome or Android Chrome on localhost or HTTPS. Install a Hindi device voice for Hindi playback. Tap Bol, then say:
+Allow the microphone in Brave, Chrome or a browser with MediaRecorder, on localhost or HTTPS. Docker provides local Whisper transcription and robotic espeak-ng Hindi/English readback when no device voice is available. Speak, then pause or tap the button again; local transcripts appear after recording stops. Tap Bol, then say:
 
 > Didi, wahi red blouse, Diwali wala, bas waist thoda loose, peela nahi, peepal wale ke peeche, kal shaam, Raju ko mat bhejna.
 
@@ -37,7 +37,8 @@ Two windows of the same browser and origin can use `?role=customer` and `?role=w
 
 ## Dependencies, costs and limits
 
-- Browser Web Speech recognition and synthesis: no API key or metered provider account is configured. Availability, Hindi voices and accent accuracy depend on the browser/device. The browser provider may process audio remotely. Live transcription may need internet; offline capture/readback is not guaranteed.
+- Local CPU speech: faster-whisper tiny downloads once without an API key. Recorded WebM/OGG/WAV audio is sent to the same-origin Docker service, decoded and transcribed in memory, and not retained. Browser recording stops on a pause or a second tap. Local requests time out after 30 seconds. Speech accuracy is not measured; always check the readback.
+- Readback prefers a matching device voice and falls back to local espeak-ng WAV synthesis. Local voices sound robotic. Browser-native recognition remains a fallback when no local service is available; it may send audio to the browser provider. Brave can expose that API while returning a network error, so Brave uses the local service.
 - Deterministic tailoring parser, not a general language model. Unknown phrases and accents need testing. No measured speech accuracy is claimed.
 - Worker call is a browser simulation. It does not ring a real telephone or reach a keypad handset. Real telephony is future work and would carry provider costs.
 - Experimental microphone features compare sound characteristics locally; they are not reliable identity verification. Use the clearly labelled simulated voice switch for a repeatable shared-phone demo.
@@ -49,12 +50,12 @@ Two windows of the same browser and origin can use `?role=customer` and `?role=w
 
 The signed-in Build for Bharat portal was reviewed on 28 November 2026. It requires a public GitHub repository, working Docker Compose startup without keys, roughly 300+ original lines written during the event, a public/unlisted YouTube demo up to three minutes, and a text-readable PDF deck (at most 30 pages and 10 MB). The live URL is optional. A draft can auto-submit at the deadline. See [submission preparation](docs/SUBMISSION.md).
 
-Current local checks: 59 tests across six files, TypeScript, production build, clean dependency audit, and Docker Compose startup with a healthy container. See [verification evidence](docs/VERIFICATION.md) for the exact scope and human checks still pending.
+Current local checks: 65 frontend tests across seven files and 12 backend tests, TypeScript, production build, clean dependency audit, and Docker Compose startup with a healthy container. See [verification evidence](docs/VERIFICATION.md) for the exact scope and human checks still pending.
 
 
 ## Guided verification and deliverables
 
-Open **Verify with me** in the T3 browser. Check microphone permission, play a language test line, then follow the checklist and download your self-reported results. This browser currently exposes Indian English voices but no Hindi voice: choose **Live input: English** for English readback. Hindi requires an installed Hindi voice; the app fails visibly when one is missing. Live recognition itself still needs your spoken test.
+Open **Verify with me** in the T3 browser. Check microphone permission, play a language test line, then follow the checklist and download your self-reported results. Choose **Live input: English** when speaking English, or Hindi/Hinglish when speaking Hindi. A missing Hindi device voice now uses local synthesis. Live speech accuracy and audible quality still need your spoken/listening test. See [Brave repair evidence](docs/BRAVE_FIX.md).
 
 Run `npm run verify` for the complete local test/typecheck/build gate. `npm audit` checks all dependencies. A GitHub Actions workflow runs those checks and a Docker startup smoke check when pushed; hosted CI has not yet run for these local changes.
 
