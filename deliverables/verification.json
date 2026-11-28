@@ -1,0 +1,84 @@
+{
+  "at": "2026-11-28T09:16:59.272Z",
+  "tests": {
+    "passed": 59,
+    "failed": 0,
+    "files": 6
+  },
+  "audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "docker": {
+    "Command": "\"/docker-entrypoint.…\"",
+    "CreatedAt": "2026-11-28 14:45:47 +0530 IST",
+    "Engine": "",
+    "ExitCode": 0,
+    "Health": "healthy",
+    "ID": "6e1d32119f2a",
+    "Image": "wahi-wahi",
+    "Labels": "maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>,com.docker.compose.container-number=1,com.docker.compose.image=sha256:c30531d11d223b8eb8e89d0051b813cb872ad3accca527c84cb527cb2902242c,com.docker.compose.oneoff=False,com.docker.compose.project=wahi,com.docker.compose.project.config_files=C:\\Users\\vedan\\.t3\\projects\\wahi\\docker-compose.yml,com.docker.compose.service=wahi,desktop.docker.io/ports/80/tcp=:3000,com.docker.compose.config-hash=8f95afedbf3a978b73ec85f4d56ac36552c2c9e17ffc78e65a95b76455bb4d79,com.docker.compose.depends_on=,com.docker.compose.project.working_dir=C:\\Users\\vedan\\.t3\\projects\\wahi,com.docker.compose.replace=wahi-1,com.docker.compose.version=5.7.1,desktop.docker.io/ports.scheme=v2",
+    "LocalVolumes": "0",
+    "Mounts": "",
+    "Name": "wahi-wahi-1",
+    "Names": "wahi-wahi-1",
+    "Networks": "wahi_default",
+    "Ports": "0.0.0.0:3000->80/tcp, [::]:3000->80/tcp",
+    "Project": "wahi",
+    "Publishers": [
+      {
+        "URL": "0.0.0.0",
+        "TargetPort": 80,
+        "PublishedPort": 3000,
+        "Protocol": "tcp"
+      },
+      {
+        "URL": "::",
+        "TargetPort": 80,
+        "PublishedPort": 3000,
+        "Protocol": "tcp"
+      }
+    ],
+    "RunningFor": "About a minute ago",
+    "Service": "wahi",
+    "Size": "0B",
+    "State": "running",
+    "Status": "Up About a minute (healthy)"
+  },
+  "pdf": {
+    "pages": 7,
+    "textExtractedOnAllPages": true,
+    "bytes": 9779
+  },
+  "browser": {
+    "scriptedColourRepair": "Yellow",
+    "workerTimeCorrection": "Dopahar",
+    "finalStatus": "accepted",
+    "offlineBeforeRestore": "queued",
+    "restoredInSeparateWindow": "ringing",
+    "declinedCall": "open; no success message",
+    "overflowAt390px": false
+  },
+  "human": {
+    "liveRecognition": "pending",
+    "audibleEnglish": "pending",
+    "audibleHindi": "unavailable: no Hindi voice exposed in this T3 browser",
+    "spokenBargeIn": "pending"
+  },
+  "publication": {
+    "hostedCI": "not run",
+    "youtube": "not uploaded",
+    "portal": "not submitted"
+  },
+  "sha256": {
+    "package-lock.json": "eafc3c1a53c265750c2d3f8646b91e649ae570980c61945b9ae5bf0516947a49",
+    "src/lib/engine.ts": "6aaf5076dcf8f0f4d520936b90087c574fdad9f478fdc394d417ee0f4c4fa2b9",
+    "src/lib/parse.ts": "199d2135426a5192baaa70996a69a6eab7f14a5a285f2f9ff7b92d9242fbb76d",
+    "deliverables/WAHI_Pitch_Deck.pdf": "a616606499645ad612a4590a0d496535dc180c5db4f6fb9a68bc05ac4c800047",
+    "deliverables/WAHI_SCRIPTED_SILENT_Walkthrough.mp4": "64e3f35a98545515f2dc37a7d8a75ff5ab1858ccd90d1d4811447c1b55819249"
+  }
+}

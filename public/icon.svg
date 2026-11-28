@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="WAHI">
+  <rect width="64" height="64" rx="15" fill="#1b1a2e"/>
+  <path d="M15 18.5h34a5 5 0 0 1 5 5v17a5 5 0 0 1-5 5H32.5L24 53v-7.5h-9a5 5 0 0 1-5-5v-17a5 5 0 0 1 5-5Z" fill="#f4efe4"/>
+  <path d="M22 27.5 27 40l5-9 5 9 5-12.5" fill="none" stroke="#c8402f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="50" cy="14" r="4.2" fill="#e9a23b"/>
+</svg>
