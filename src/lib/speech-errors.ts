@@ -5,7 +5,7 @@ export function speechErrorMessage(code: string): string {
     case "not-allowed": return "Microphone or speech permission was denied. Allow microphone access for localhost and retry.";
     case "model-loading": return "The local speech model is downloading or loading. No order was sent. Wait until Local speech shows Ready, then tap बोल again.";
     case "model-unavailable": return "The local speech model could not load. Check Local speech readiness or Docker backend logs, then restart the speech service.";
-    case "local-unavailable": return "Brave needs the local speech service. Run docker compose up --build -d and wait for Local speech: Ready. Microphone permission alone does not enable browser recognition.";
+    case "local-unavailable": return "The local speech service is required in every browser. Run docker compose up --build -d and wait for Local speech: Ready. WAHI does not send microphone audio to a remote recognizer.";
     case "unsupported": return "Speech recognition is unavailable. Use the local Docker speech service or a supported browser.";
     case "recording-unsupported": return "Audio recording is unavailable. Use a secure localhost/HTTPS page and allow microphone access.";
     case "speech-busy": return "The local speech service is handling another recording. Wait a moment and try again.";

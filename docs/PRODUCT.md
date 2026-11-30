@@ -2,34 +2,28 @@
 
 ## Objective
 
-Help repeat customers and a neighbourhood tailor keep one agreed version of an alteration order. The customer speaks only changes against stored memory, hears every clause, repairs a specific detail and confirms before delivery. This is a hackathon prototype of one workflow, not a production telephony service.
+Help repeat customers and neighbourhood workers keep one agreed version of a repeat order. Start with a tailoring pilot where fit, colour, and delivery changes have an immediate cost when missed. The customer changes only what differs, reviews the whole order, and sends the reviewed version. The worker can accept that version or propose a change for the customer to approve.
 
 ## Users and first use
 
-Priya repeats a Diwali blouse alteration. Mummy shares the handset but owns a separate school kurta. Salim needs concise instructions while working. The synthetic seed has garment, fit, colour, place, time and person clauses. The target pilot is ten tailors and 100 households in one Bengaluru neighbourhood; these are recruitment targets with no claimed demand or results.
+- **Workspace (`/`):** Starts empty. Users create their own repeat orders (`Customer`, `Worker`, `Job`, plus six details), edit any clause inline, speak (`बोल`) or type the change, and optionally share a room link (`?role=worker&room=<code>`).
+- **Recruitment target (hypothesis, unvalidated):** Ten tailors and 100 repeat-customer households in one Bengaluru neighbourhood. No measured pilot outcomes are claimed.
 
 ## Product requirements
 
 | Requirement | Acceptance |
 |---|---|
-| Voice is the primary input | Live mode uses only browser recognition, never inserts sample words on permission or service failure. |
-| Last accepted order is the baseline | A repeat starts with fresh change markers and preserves unmodified memory. |
-| Clause readback | Every clause finishes playback before send; missing language voice causes an explicit error. |
-| Scoped repair | Interrupt by voice energy or tap; replace only the active clause and continue readback. Acoustic barge-in requires human testing. |
-| Explicit customer consent | Clear yes/haan/theek hai or the confirmation button; contradictory/no/wait/corrective statements cannot dispatch. |
-| Shared handset separation | Unclear owner answers stop. Mummy changes cannot edit Priya's measurements. Sound features are experimental, not authentication. |
-| Multiple jobs and ambiguity | Ask which job or clarify the misheard detail; no fallback choice after unclear replies. |
-| Worker browser call | Read accepted clauses, wait for explicit worker response, apply a bounded clause correction. This never places a PSTN call. |
-| Offline queue | Confirmed orders queue locally and ring only after signal returns. Scripted offline tests do not prove offline ASR. |
-| Transparent examples | Scenario buttons label input/confirmation as scripted; silent mode is timed text. Live mode clears silent mode. |
-| Guided user QA | Readiness checks, seven self-reported checks and downloadable results; no automated pass substituted for user feedback. |
-| Free startup | Docker Compose and main screen work without secret keys, .env or a paid API account. |
+| Voice + typed input | Live mode captures real audio cleanly (never inserting sample text on errors); typed inputs on both customer and worker phones act as reliable fallback and barge-in. |
+| Clean default workspace | `/` starts with no saved orders. Every order is created by the user. |
+| Clause readback & inline edit | Six agreed clauses (`Garment/Item`, `Fit`, `Colour`, `Place`, `Time`, `Who comes`); visual fallback (`muteTts`) continues if audio playback is unavailable or blocked. |
+| Scoped repair | Interrupt by voice/tap or edit inline; updates only the target clause while preserving other details and full addresses. |
+| Explicit customer consent | Clear `yes`/`haan`/`theek hai` (including `"theek hai na"`, `"yes send it"`) or confirmation button; refusals and contradictory statements cannot dispatch. |
+| Shared handset & ambiguity clarity | Ambiguous job, owner, or colour selections ask explicitly rather than guessing. A change applies only to the selected saved order. |
+| Cross-browser room sync & worker call | The worker link shares one order. The worker reviews all six details, accepts or proposes a change, and the customer approves any counterproposal. The app simulates the call in the browser. |
+| Queue resilience | Failed writes stay pending and retry when the room is available. An outstanding request can be withdrawn. The room rejects a later attempt to accept a withdrawn version. |
+| Free startup | `docker compose up --build` starts without secret keys, `.env`, or paid API accounts. |
 
-## Scope and delivery
+## Scope and release status
 
-Delivered: browser prototype, same-origin two-window transport, regression suite, CI definition, Docker packaging, product/architecture/QA docs, reproducible text-readable PDF deck and labelled local walkthrough. No public relay exists. No measured speech accuracy, genuine speaker identity verification, physical-phone synchronization, real telephone call or pilot outcome is claimed.
-
-Remaining release gates: live voice and listening checks by a human, Hindi device voice availability, final repository publication, YouTube upload and explicit portal submission. See VERIFICATION.md and SUBMISSION.md.
-
-
-Brave integration update: local CPU Whisper ASR and espeak-ng TTS now supplement browser recording/voices. This fixes reliance on Brave’s unavailable recognition service. Model download happens once, readiness is explicit, and transcription has a 30-second deadline. See BRAVE_FIX.md; no human accuracy result is claimed.
+- **Delivered:** Custom repeat orders, typed fallback, local speech, one-order room links, two-sided acceptance, and a reproducible pitch deck. See [verification evidence](VERIFICATION.md) for the browser journeys and engineering checks.
+- **Remaining external gates:** Human live microphone & audible listening confirmation, public repository push, hosted CI verification, YouTube video upload, and explicit hackathon portal submission.

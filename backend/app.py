@@ -1,27 +1,35 @@
-"""Free, local-only speech transcription. Audio remains in memory for one request."""
+"""Free, local-only speech transcription, synthesis, and ephemeral room sync.
+Audio remains in memory for one request and is never persisted."""
 
 import io
 import os
+import re
+import secrets
 import shutil
 import struct
 import subprocess
 import threading
+import time
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Any, Literal
 
 import av
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.formparsers import MultiPartParser
 from starlette.responses import JSONResponse
 
-MODEL_NAME = "tiny"  # Multilingual; no provider account or secret key.
+MODEL_NAME = os.environ.get("WAHI_WHISPER_MODEL", "small")
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_AUDIO_BYTES + 64 * 1024
 MAX_SECONDS = 60
 SAMPLE_RATE = 16000
+MAX_ROOMS = 200
+ROOM_TTL_SECONDS = 24 * 3600
+MAX_ROOM_BYTES = 128 * 1024
+ROOM_RE = re.compile(r"^[a-f0-9]{32}$")
 
 # Starlette normally spools uploads >1MB to disk. Our ASGI bound is below this
 # threshold, so the original audio never creates a temporary file.
@@ -76,7 +84,7 @@ class SpeechRuntime:
                 MODEL_NAME,
                 device="cpu",
                 compute_type="int8",
-                cpu_threads=2,
+                cpu_threads=int(os.environ.get("WAHI_CPU_THREADS", "2")),
                 num_workers=1,
                 download_root=os.environ.get("WHISPER_CACHE", "/models"),
             )
@@ -85,7 +93,7 @@ class SpeechRuntime:
             self.model = None
             self.error = (
                 f"Local model download/load failed ({type(error).__name__}). "
-                "The first startup needs internet to download the free tiny model. "
+                f"The first startup needs internet to download the free {MODEL_NAME} model. "
                 "Check connectivity and restart the speech service."
             )
             self.status = "error"
@@ -102,6 +110,81 @@ class SpeechRuntime:
 
 
 runtime = SpeechRuntime()
+
+
+class RoomStore:
+    """Bounded in-memory room state for optional cross-device sync (no auth/accounts).
+
+    Every room carries a generation token that changes whenever the room is
+    recreated after expiry. A client that kept an old revision cannot
+    overwrite a freshly recreated snapshot it never reviewed. A full relay
+    refuses a new room instead of evicting one that is still in use.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        # room -> (last_seen, generation, revision, state)
+        self._rooms: dict[str, tuple[float, int, int, dict[str, Any]]] = {}
+        self._next_generation = 1
+
+    def _issue_generation(self) -> int:
+        # Generations must stay unique for clients that still hold one after
+        # this process restarts. 1 is reserved as "not seeded". The value stays
+        # inside the safe integers the browser accepts.
+        if self._next_generation <= 1:
+            self._next_generation = int(time.time() * 1000) * 1000 + secrets.randbelow(1000) + 1
+        generation = self._next_generation
+        self._next_generation += 1
+        if self._next_generation >= 9_007_199_254_740_991:
+            self._next_generation = 1
+        return generation
+
+    def _prune(self, now: float) -> None:
+        expired = [k for k, (ts, _, _, _) in self._rooms.items() if now - ts > ROOM_TTL_SECONDS]
+        for k in expired:
+            del self._rooms[k]
+
+    def get(self, room: str) -> tuple[int, int, dict[str, Any] | None]:
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            entry = self._rooms.get(room)
+            if entry is None:
+                return (0, 0, None)
+            return (entry[2], entry[1], entry[3])
+
+    def put(
+        self,
+        room: str,
+        state: dict[str, Any],
+        expected_revision: int,
+        expected_generation: int | None,
+    ) -> tuple[bool, int, int, dict[str, Any] | None]:
+        now = time.time()
+        sanitized = {**state, "voiceProfile": None}
+        with self._lock:
+            self._prune(now)
+            existing = self._rooms.get(room)
+            if existing is not None:
+                _ts, generation, revision, current = existing
+                if expected_generation != generation or expected_revision != revision:
+                    return False, revision, generation, current
+                self._rooms[room] = (now, generation, revision + 1, sanitized)
+                return True, revision + 1, generation, sanitized
+            # Creating a room requires a clean slate; a recreated room always
+            # receives a generation that has never been used before.
+            if expected_revision != 0 or expected_generation is not None:
+                return False, 0, 0, None
+            # A full relay refuses the new room. Evicting the oldest room would
+            # drop an order another browser is still using.
+            if len(self._rooms) >= MAX_ROOMS:
+                return False, 0, 0, None
+            generation = self._issue_generation()
+            self._rooms[room] = (now, generation, 1, sanitized)
+            return True, 1, generation, sanitized
+
+
+rooms = RoomStore()
 
 
 @asynccontextmanager
@@ -128,6 +211,14 @@ async def speech_status():
 class SpeechText(BaseModel):
     text: str = Field(min_length=1, max_length=1500)
     language: Literal["hi", "en"] = "hi"
+
+    @field_validator("text")
+    @classmethod
+    def non_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Speech text cannot be blank.")
+        return stripped
 
 
 tts_slot = threading.BoundedSemaphore(1)
@@ -162,7 +253,8 @@ def synthesize_local(text: str, language: str) -> bytes:
 async def speak_local(speech: SpeechText):
     if shutil.which("espeak-ng") is None:
         raise HTTPException(status_code=503, detail="Local speech synthesis is unavailable.")
-    if not tts_slot.acquire(blocking=False):
+    acquired = await run_in_threadpool(tts_slot.acquire, True, 1.5)
+    if not acquired:
         raise HTTPException(status_code=429, detail="Local speech synthesis is busy. Retry shortly.")
     try:
         try:
@@ -186,8 +278,10 @@ def decode_bounded_audio(data: bytes) -> np.ndarray:
         input_format = "ogg"
     elif data.startswith(b"\x1aE\xdf\xa3"):
         input_format = "matroska,webm"
+    elif len(data) >= 12 and data[4:8] == b"ftyp":
+        input_format = "mov,mp4,m4a,3gp,3g2,mj2"
     else:
-        raise AudioValidationError("Record using WebM, OGG or WAV audio.")
+        raise AudioValidationError("Record using WebM, OGG, MP4 or WAV audio.")
     try:
         with av.open(io.BytesIO(data), format=input_format) as container:
             if not container.streams.audio:
@@ -210,7 +304,7 @@ def decode_bounded_audio(data: bytes) -> np.ndarray:
     except AudioValidationError:
         raise
     except Exception:
-        raise AudioValidationError("Audio could not be decoded. Record again using WebM, OGG or WAV.") from None
+        raise AudioValidationError("Audio could not be decoded. Record again using WebM, OGG, MP4 or WAV.") from None
     if count < SAMPLE_RATE // 10:
         raise AudioValidationError("The recording is empty or too short.")
     return np.concatenate(samples).astype(np.float32, copy=False)
@@ -218,18 +312,22 @@ def decode_bounded_audio(data: bytes) -> np.ndarray:
 
 def transcribe_bytes(data: bytes, language: str):
     audio = decode_bounded_audio(data)
-    segments, _info = runtime.model.transcribe(
+    segments, info = runtime.model.transcribe(
         audio,
-        language=language,
+        language=None if language == "auto" else language,
         beam_size=1,
         best_of=1,
         temperature=0,
         vad_filter=True,
         condition_on_previous_text=False,
+        repetition_penalty=1.15,
+        no_repeat_ngram_size=3,
+        hallucination_silence_threshold=1.5,
     )
     # Return text to the requesting browser only; never print or persist it.
     text = " ".join(segment.text.strip() for segment in segments).strip()
-    return {"text": text, "language": language}
+    detected = getattr(info, "language", language) if info else language
+    return {"text": text, "language": language, "detectedLanguage": detected}
 
 
 @app.post("/api/transcribe")
@@ -237,27 +335,80 @@ async def transcribe(request: Request):
     if runtime.status != "available" or runtime.model is None:
         detail = runtime.error or "The local speech model is downloading/loading. Wait for readiness and retry."
         raise HTTPException(status_code=503, detail=detail)
-    if not runtime.slot.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail="Another transcription is running. Wait and retry.")
+    async with request.form(max_files=1, max_fields=1, max_part_size=MAX_REQUEST_BYTES) as form:
+        language = form.get("language", "hi")
+        if language not in ("hi", "en", "auto"):
+            raise HTTPException(status_code=400, detail="Language must be hi, en or auto.")
+        audio = form.get("audio")
+        if audio is None or not hasattr(audio, "read"):
+            raise HTTPException(status_code=400, detail="Provide a recorded audio file in the audio field.")
+        data = await audio.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Recording exceeds the 8 MiB upload limit.")
+        if not data:
+            raise HTTPException(status_code=400, detail="The recording is empty.")
+        # Acquire inference slot only after upload bytes are buffered in memory.
+        if not runtime.slot.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="Another transcription is running. Wait and retry.")
+        try:
+            result = await run_in_threadpool(transcribe_bytes, data, language)
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+        except AudioValidationError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from None
+        except Exception as error:
+            raise HTTPException(status_code=500, detail=f"Local transcription failed ({type(error).__name__}). Retry or restart the speech service.") from None
+        finally:
+            runtime.slot.release()
+
+
+def _validate_room(room: str) -> str:
+    clean = room.strip().lower()
+    if not ROOM_RE.fullmatch(clean):
+        raise HTTPException(status_code=400, detail="Use a valid 32-character WAHI room code.")
+    return clean
+
+
+@app.get("/api/rooms/{room}")
+async def get_room(room: str):
+    clean = _validate_room(room)
+    revision, generation, state = rooms.get(clean)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Room has no saved state yet.")
+    return JSONResponse(
+        {"revision": revision, "generation": generation, "state": state},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.put("/api/rooms/{room}")
+async def put_room(room: str, request: Request):
+    clean = _validate_room(room)
+    raw = await request.body()
+    if len(raw) > MAX_ROOM_BYTES:
+        raise HTTPException(status_code=413, detail="Room payload exceeds the 128 KiB limit.")
     try:
-        async with request.form(max_files=1, max_fields=1, max_part_size=MAX_REQUEST_BYTES) as form:
-            language = form.get("language", "hi")
-            if language not in ("hi", "en"):
-                raise HTTPException(status_code=400, detail="Language must be hi or en.")
-            audio = form.get("audio")
-            if audio is None or not hasattr(audio, "read"):
-                raise HTTPException(status_code=400, detail="Provide a recorded audio file in the audio field.")
-            data = await audio.read(MAX_AUDIO_BYTES + 1)
-            if len(data) > MAX_AUDIO_BYTES:
-                raise HTTPException(status_code=413, detail="Recording exceeds the 8 MiB upload limit.")
-            if not data:
-                raise HTTPException(status_code=400, detail="The recording is empty.")
-            try:
-                result = await run_in_threadpool(transcribe_bytes, data, language)
-                return JSONResponse(result, headers={"Cache-Control": "no-store"})
-            except AudioValidationError as error:
-                raise HTTPException(status_code=400, detail=str(error)) from None
-            except Exception as error:
-                raise HTTPException(status_code=500, detail=f"Local transcription failed ({type(error).__name__}). Retry or restart the speech service.") from None
-    finally:
-        runtime.slot.release()
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.") from None
+    state = payload.get("state") if isinstance(payload, dict) else None
+    if (
+        not isinstance(state, dict)
+        or state.get("version") != 1
+        or state.get("room") != clean
+        or not isinstance(state.get("jobs"), list)
+        or len(state["jobs"]) > 1
+        or type(state.get("updatedAt")) is not int
+    ):
+        raise HTTPException(status_code=400, detail="Invalid workspace state.")
+    expected_revision = payload.get("expectedRevision")
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise HTTPException(status_code=400, detail="Supply the room revision you reviewed.")
+    expected_generation = payload.get("expectedGeneration")
+    if expected_generation is not None and type(expected_generation) is not int:
+        raise HTTPException(status_code=400, detail="Supply the room generation you reviewed.")
+    written, revision, generation, stored = rooms.put(clean, state, expected_revision, expected_generation)
+    return JSONResponse(
+        {"revision": revision, "generation": generation, "state": stored},
+        status_code=200 if written else 409,
+        headers={"Cache-Control": "no-store"},
+    )

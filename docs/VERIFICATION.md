@@ -1,31 +1,39 @@
-# Latest speech repair integration
+# Verification evidence — 28 November 2026
 
-The browser-only baseline below was superseded by the Brave repair: 65 frontend tests across seven files and 12 backend tests pass. Docker now includes a local CPU Whisper transcription service and espeak-ng readback. Browserbase remote synthetic microphone upload and displayed transcript passed; user live microphone verification is still pending after a reported stall. No Hindi OS voice is exposed, but local synthesized Hindi is available. See [BRAVE_FIX.md](BRAVE_FIX.md) and refreshed deliverables/verification.json for current evidence. The historical silent walkthrough records the earlier UI; it is not a recording of this new speech backend.
+## Integrated local checks (latest state)
 
-# Earlier browser-only verification — 28 November 2026
+- **Frontend suite (`npm run verify`):** TypeScript, Vitest, and the Vite production build pass. The exact counts are in [the evidence manifest](../deliverables/verification.json).
+- **Backend suite (`docker compose exec -T speech python -m unittest backend.test_app -v`):** 14 API, audio, and room tests pass, including rejecting stale writes and stripping voice profiles.
+- **Dependency audit (`npm audit --omit=dev`):** Zero production dependency vulnerabilities.
+- **Docker Compose:** `docker compose up --build -d --wait` starts both `wahi-wahi-1` and `wahi-speech-1` cleanly (`healthy`) on `http://localhost:3000` without `.env` or secret keys.
 
-## Integrated local checks
+## Browser journeys
 
-- 59 tests pass across six files: parser, engine, listener, microphone, speech and store. Audio mocks and fake timers do not establish live speech recognition or audible speech.
-- TypeScript and production build pass. `npm audit` reports zero findings, including development dependencies. Vitest was upgraded to 5.1.2 and unused QR packages removed.
-- `docker compose up --build -d --wait` succeeds without .env or keys; the nginx container is healthy and serves WAHI on port 3000.
-- Independent product review, parser QA, staff engine repair and final read-only review completed. The final review's repeat-order rendering and change-marker defects were repaired with an added repeat regression.
-- A CI definition repeats verification, audit, deck generation and Docker startup when published. Hosted CI has not run for these local changes.
+- **Browserbase, two isolated 390 × 844 contexts.** Created two custom orders in a fresh workspace without horizontal overflow. The worker received only the shared order. The customer reloaded and withdrew the request. The relay rejected the cached worker's **Answer** with HTTP 409. A new request reached the worker, whose counterproposal stayed pending until the customer approved after reloading again. Both sides received the accepted version. Browserbase also exercised a temporary customer approval failure and confirmed that the approval survived reload.
+- **Latest build, isolated Brave at 390 × 844.** Repeated the delivery journey. An older tab saved a different selection while the shared order stayed connected on reload. The worker's proposal failed with HTTP 503, remained visibly pending on worker refresh, and reached the customer after **Retry room sync**. The customer's approval also survived an HTTP 503 and a reload. Both browser contexts received the accepted version. The final Browserbase pass reached the cross-tab and stale-answer checks before the remote session ended.
+- **Earlier Browserbase pass.** An attempted early confirmation left the customer in readback. The worker received the order after explicit confirmation.
+- **Brave with synthetic English microphone input.** The left phone began listening. Tapping again stopped the recorder, `/api/transcribe` returned HTTP 200, and the returned text appeared in the UI. The recording completed in 6.7 seconds including time spent listening. Whisper misheard words in the fixture. This measures the recording and transcription path.
+- **Local readback output.** `/api/speak` returned HTTP 200 with WAV audio for both the English and Hindi test lines. Human listening remains open.
+- **Earlier Kernel cloud audio fixture.** The recorder posted generated audio and received Devanagari text. The transcript contained errors. Human Hindi/English pronunciation, noisy-room recognition, and audible readback quality remain open.
 
-## Browser observations
+## Council review
 
-The container app rendered in the T3 browser. A labelled scripted silent scenario repaired colour to Yellow and rang the simulated call. A worker correction changed time to Dopahar; final accepted state was observed separately after recording. An offline scenario stayed queued without ringing. Restore signal updated a separate same-origin worker window to incoming. Declining changed status to open and displayed not accepted. At a 390px viewport there was no horizontal overflow.
+The scores describe the code each reviewer saw. The final independent pass narrowed to each reviewer's earlier findings. The last fixes were checked through regression tests, parser probes, and the browser journeys recorded here.
 
-The user verification tab remains at localhost:5174 with Verify with me. Microphone and speech-recognition APIs exist in this secure browser. Only English/Indian English local voices were exposed; no Hindi voice was exposed. API presence does not prove working live speech. Human microphone input, listening, acoustic barge-in and accent/noise accuracy remain unverified.
+| Reviewer | Initial | Second pass | Bounded retest before final fixes |
+| --- | ---: | ---: | ---: |
+| GPT-6.1 Sol High | 6/10 | 7/10 | 9/10 |
+| GPT-6.2 Sol High | 4/10 | 7/10 | 7/10 |
+| Grok 4.7 Build xhigh | 7/10 | 6/10 | 7/10 |
+| DeepSeek 4.1 Flash, OpenCode and Nebius Token Factory | 6.5/10 | 6/10 | 6/10 |
 
 ## Artifacts
 
-`deliverables/WAHI_Pitch_Deck.pdf`: seven pages, 9,779 bytes, text extracted on every page with PDFium; first slide visually inspected. The generator checks slide text overflow. Market and pilot figures are hypotheses.
+- `deliverables/WAHI_Pitch_Deck.pdf`: regenerated seven-page text-readable PDF (`npm run deck`).
+- `deliverables/WAHI_SCRIPTED_SILENT_Walkthrough.mp4`: earlier UI walkthrough video (`86.93s`, `1440×1100`, no audio stream; historical draft, not live voice proof).
+- `deliverables/verification.json`: SHA-256 artifact hashes and machine-readable test/docker status (`node scripts/collect-evidence.mjs`).
 
-`deliverables/WAHI_SCRIPTED_SILENT_Walkthrough.mp4`: 86.93 seconds, 1440x1100 H.264, 2,152,367 bytes, no audio stream. Re-encoded at 30 fps after the T3 source recording produced non-monotonic timestamps; normalized file fully decodes without errors. This is a scripted visual draft, not live voice evidence or a YouTube publication. The recording ends around worker correction; final acceptance was observed afterwards.
+## Remaining external / human acceptance
 
-`deliverables/verification.json` contains source/artifact SHA-256 hashes and status. Raw test and audit outputs are in ignored `artifacts/`. Human panel exports are explicitly self-reported and generated only on user request.
-
-## Remaining external acceptance
-
-Human live voice and listening checks, Hindi voice availability, public source publication, hosted CI, YouTube upload and explicit portal submission remain open. No physical two-phone synchronization, genuine voice identity verification, real PSTN call or measured pilot outcome is implemented or claimed.
+- Live human speech via physical microphone, audible speaker verification across Hindi and English, and acoustic barge-in quality remain pending human testing.
+- GitHub push, hosted CI, YouTube upload, and portal submission remain pending.

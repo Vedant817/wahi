@@ -76,10 +76,10 @@ class ApiBoundaries(unittest.IsolatedAsyncioTestCase):
     async def test_transcribes_uploaded_audio_and_does_not_cache_it(self):
         runtime = speech.SpeechRuntime()
         runtime.status = "available"
-        runtime.model = SimpleNamespace(transcribe=lambda *_args, **_opts: ([SimpleNamespace(text=" Hello ")], None))
+        runtime.model = SimpleNamespace(transcribe=lambda *_args, **_opts: ([SimpleNamespace(text=" Hello ")], SimpleNamespace(language="en")))
         with patch.object(speech, "runtime", runtime):
             response = await speech.transcribe(upload_request(wav_bytes(), "en"))
-        self.assertEqual(json.loads(response.body), {"text": "Hello", "language": "en"})
+        self.assertEqual(json.loads(response.body), {"text": "Hello", "language": "en", "detectedLanguage": "en"})
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     async def test_language_and_size_limits(self):
@@ -135,6 +135,70 @@ class ApiBoundaries(unittest.IsolatedAsyncioTestCase):
 
         await speech.BoundBodyMiddleware(app)({"type": "http"}, receive, send)
         self.assertEqual(sent[0]["status"], 413)
+
+
+    async def test_tts_rejects_blank_text(self):
+        with self.assertRaises(ValidationError):
+            speech.SpeechText(text="   ")
+
+    async def test_room_sync_scrubs_voice_profile_and_rejects_stale_revisions(self):
+        store = speech.RoomStore()
+        room = "a" * 32
+        written, revision, generation, first = store.put(
+            room, {"version": 1, "updatedAt": 20, "jobs": [], "voiceProfile": {"rms": 0.5}}, 0, None,
+        )
+        self.assertTrue(written)
+        self.assertIsNone(first["voiceProfile"])
+        self.assertGreater(generation, 0)
+        written, current_revision, current_generation, current = store.put(
+            room, {"version": 1, "updatedAt": 30, "jobs": [{"id": "old"}]}, 0, None,
+        )
+        self.assertFalse(written)
+        self.assertEqual(current_revision, revision)
+        self.assertEqual(current_generation, generation)
+        self.assertEqual(current, first)
+        self.assertEqual(store.get(room), (revision, generation, first))
+        written, next_revision, same_generation, stored = store.put(
+            room, {"version": 1, "updatedAt": 40, "jobs": [{"id": "next"}]}, revision, generation,
+        )
+        self.assertTrue(written)
+        self.assertEqual(next_revision, revision + 1)
+        self.assertEqual(same_generation, generation)
+        self.assertEqual(stored["jobs"], [{"id": "next"}])
+        del store._rooms[room]
+        written, recreated_revision, recreated_generation, recreated = store.put(
+            room, {"version": 1, "updatedAt": 50, "jobs": [{"id": "fresh"}]}, 0, None,
+        )
+        self.assertTrue(written)
+        self.assertEqual(recreated_revision, 1)
+        self.assertNotEqual(recreated_generation, generation)
+        written, rejected_revision, rejected_generation, kept = store.put(
+            room, {"version": 1, "updatedAt": 60, "jobs": [{"id": "hijack"}]}, recreated_revision, generation,
+        )
+        self.assertFalse(written)
+        self.assertEqual(rejected_revision, recreated_revision)
+        self.assertEqual(rejected_generation, recreated_generation)
+        self.assertEqual(kept, recreated)
+        self.assertGreater(generation, 1_000_000_000_000)
+
+    def test_full_relay_refuses_a_new_room_instead_of_evicting(self):
+        store = speech.RoomStore()
+        first = "a" * 32
+        second = "b" * 32
+        salts = iter([11, 22])
+        with patch.object(speech.secrets, "randbelow", side_effect=lambda _limit: next(salts)), patch.object(speech, "MAX_ROOMS", 1):
+            written, _, generation, _ = store.put(first, {"version": 1, "updatedAt": 1}, 0, None)
+            self.assertTrue(written)
+            self.assertGreater(generation, 1_000_000_000_000)
+            written, revision, _, state = store.put(second, {"version": 1, "updatedAt": 2}, 0, None)
+            self.assertFalse(written)
+            self.assertEqual(revision, 0)
+            self.assertIsNone(state)
+            self.assertEqual(store.get(first)[2]["updatedAt"], 1)
+            restarted = speech.RoomStore()
+            written, _, restarted_generation, _ = restarted.put(first, {"version": 1, "updatedAt": 3}, 0, None)
+        self.assertTrue(written)
+        self.assertNotEqual(restarted_generation, generation)
 
 
 if __name__ == "__main__":

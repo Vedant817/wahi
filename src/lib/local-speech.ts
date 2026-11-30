@@ -1,4 +1,4 @@
-import { ListenError, listen, type ListenHandle, type ListenOptions, type ListenResult } from "./listen";
+import { ListenError, type ListenHandle, type ListenOptions, type ListenResult } from "./listen";
 import { detectLanguage } from "./parse";
 
 export type LocalSpeechStatus = { status: "available" | "loading" | "error" | "unavailable"; available: boolean; model?: string; error?: string | null; ttsAvailable?: boolean };
@@ -31,11 +31,12 @@ export function listenAutomatically(opts: ListenOptions): ListenHandle {
   const promise = (async () => {
     const status = await localSpeechStatus(controller.signal);
     if (cancelled) throw new ListenError("aborted");
-    if (status.available) handle = recordForTranscription(opts);
-    else if (status.status === "loading") throw new ListenError("model-loading");
-    else if (status.status === "error") throw new ListenError("model-unavailable");
-    else if (typeof navigator !== "undefined" && "brave" in navigator) throw new ListenError("local-unavailable");
-    else handle = listen({ ...opts, transport: "browser" });
+    if (!status.available) {
+      if (status.status === "loading") throw new ListenError("model-loading");
+      if (status.status === "error") throw new ListenError("model-unavailable");
+      throw new ListenError("local-unavailable");
+    }
+    handle = recordForTranscription(opts);
     if (stopped) handle.stop();
     return handle.promise;
   })();
@@ -79,32 +80,46 @@ export function recordForTranscription(opts: ListenOptions): ListenHandle {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (cancelled || settled) { cleanup(); return; }
-      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find(type => MediaRecorder.isTypeSupported(type));
+      const mime = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg;codecs=opus",
+        "audio/mp4",
+      ].find(type => MediaRecorder.isTypeSupported(type));
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onerror = () => fail("audio-capture");
       recorder.onstop = () => {
         cleanup();
         if (cancelled || settled) return;
-        const audio = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
+        const mimeType = recorder?.mimeType || mime || "audio/webm";
+        const ext = mimeType.includes("mp4") || mimeType.includes("aac") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
+        const audio = new Blob(chunks, { type: mimeType });
         if (!audio.size) { fail("no-speech"); return; }
         if (audio.size > 8 * 1024 * 1024) { fail("audio-too-large"); return; }
         opts.onProcessing?.();
         timer = setTimeout(() => fail("transcription-timeout"), 30000);
-        const data = new FormData();
-        data.append("audio", audio, "speech.webm");
-        data.append("language", opts.lang?.startsWith("en") ? "en" : "hi");
-        void Promise.resolve().then(() => fetch("/api/transcribe", { method: "POST", body: data, signal: controller.signal })).then(async response => {
-          if (!response.ok) { fail(response.status === 429 ? "speech-busy" : response.status === 503 ? "model-loading" : "transcription-failed"); return; }
-          const result = await response.json() as { text?: string };
-          if (cancelled || settled) return;
-          const text = result.text?.trim();
-          if (!text) { fail("no-speech"); return; }
-          settled = true;
-          if (timer) clearTimeout(timer);
-          opts.onInterim?.(text);
-          resolvePromise({ transcript: text, alternatives: [text], via: "speech", lang: detectLanguage(text) });
-        }).catch(() => { if (!cancelled) fail("transcription-failed"); });
+        const sendUpload = (retried: boolean) => {
+          const data = new FormData();
+          data.append("audio", audio, `speech.${ext}`);
+          data.append("language", opts.detectInputLanguage ? "auto" : opts.lang?.startsWith("en") ? "en" : "hi");
+          void Promise.resolve().then(() => fetch("/api/transcribe", { method: "POST", body: data, signal: controller.signal })).then(async response => {
+            if (response.status === 429 && !retried && !cancelled && !settled) {
+              setTimeout(() => sendUpload(true), 350);
+              return;
+            }
+            if (!response.ok) { fail(response.status === 429 ? "speech-busy" : response.status === 503 ? "model-loading" : "transcription-failed"); return; }
+            const result = await response.json() as { text?: string };
+            if (cancelled || settled) return;
+            const text = result.text?.trim();
+            if (!text) { fail("no-speech"); return; }
+            settled = true;
+            if (timer) clearTimeout(timer);
+            opts.onInterim?.(text);
+            resolvePromise({ transcript: text, alternatives: [text], via: "speech", lang: detectLanguage(text) });
+          }).catch(() => { if (!cancelled) fail("transcription-failed"); });
+        };
+        sendUpload(false);
       };
       recorder.start(200);
       opts.onRecording?.();
@@ -113,7 +128,11 @@ export function recordForTranscription(opts: ListenOptions): ListenHandle {
       if (typeof AudioContext !== "undefined") {
         audioContext = new AudioContext();
         await audioContext.resume();
-        if (settled || stopRequested) return;
+        if (settled) return;
+        if (stopRequested) {
+          stop();
+          return;
+        }
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = 512;
         audioContext.createMediaStreamSource(stream).connect(analyser);

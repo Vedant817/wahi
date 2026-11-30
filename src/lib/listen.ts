@@ -14,19 +14,16 @@ export class ListenError extends Error {
 export type ListenResult = {
   transcript: string;
   alternatives: string[];
-  via: "speech" | "demo";
+  via: "speech";
   lang: Language;
 };
 
 export type ListenOptions = {
-  /** A scripted line for demo mode, or the fallback when the mic is blocked. */
-  demoDefault: string;
   /** Long utterances (the order) keep listening through short pauses. */
   long?: boolean;
   timeoutMs?: number;
-  demo?: boolean;
-  fallbackOnError?: boolean;
   lang?: string;
+  detectInputLanguage?: boolean;
   onInterim?: (text: string) => void;
   onProcessing?: () => void;
   onRecording?: () => void;
@@ -39,73 +36,15 @@ export type ListenHandle = {
   cancel: () => void;
 };
 
-let demoQueue: string[] = [];
-
-export function queueDemoTranscript(text: string): void {
-  demoQueue.push(text);
-}
-
-export function clearDemoQueue(): void {
-  demoQueue = [];
-}
-
 export function speechSupported(): boolean {
   if (typeof window === "undefined") return false;
   return Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition);
 }
 
-function demoResult(text: string): ListenResult {
-  return { transcript: text, alternatives: [text], via: "demo", lang: detectLanguage(text) };
-}
-
 export function listen(opts: ListenOptions): ListenHandle {
-  if (!opts.demo && opts.transport === "auto") return listenAutomatically(opts);
+  if (opts.transport !== "browser") return listenAutomatically(opts);
   const SR = typeof window !== "undefined" ? (window.SpeechRecognition ?? window.webkitSpeechRecognition) : undefined;
-  const useDemo = opts.demo === true;
-  if (!useDemo && !SR) return { promise: Promise.reject(new ListenError("unsupported")), stop: () => {}, cancel: () => {} };
-
-  if (useDemo) {
-    const text = demoQueue.shift() ?? opts.demoDefault;
-    let settle: ((value: ListenResult) => void) | null = null;
-    let fail: ((reason: ListenError) => void) | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let done = false;
-
-    const promise = new Promise<ListenResult>((resolve, reject) => {
-      settle = resolve;
-      fail = reject;
-      timer = setTimeout(
-        () => {
-          if (done) return;
-          done = true;
-          if (!text.trim()) {
-            reject(new ListenError("no-speech"));
-            return;
-          }
-          opts.onInterim?.(text);
-          resolve(demoResult(text));
-        },
-        Math.max(500, opts.timeoutMs ? Math.min(1400, opts.timeoutMs) : 1200),
-      );
-    });
-
-    return {
-      promise,
-      cancel: () => {
-        if (done) return;
-        done = true;
-        if (timer) clearTimeout(timer);
-        fail?.(new ListenError("aborted"));
-      },
-      stop: () => {
-        if (done) return;
-        done = true;
-        if (timer) clearTimeout(timer);
-        if (text.trim()) settle?.(demoResult(text));
-        else fail?.(new ListenError("aborted"));
-      },
-    };
-  }
+  if (!SR) return { promise: Promise.reject(new ListenError("unsupported")), stop: () => {}, cancel: () => {} };
 
   let recognition: SpeechRecognition | null = null;
   let settled = false;
@@ -206,16 +145,11 @@ export function listen(opts: ListenOptions): ListenHandle {
       const code = event.error || "unknown";
       if (code === "no-speech") {
         if (finals || interim) finish(finals || interim);
-        else if (opts.fallbackOnError && opts.demoDefault) finish(opts.demoDefault, "demo");
         else fail("no-speech");
         return;
       }
       if (code === "aborted") {
         fail("aborted");
-        return;
-      }
-      if (code === "network" && opts.fallbackOnError && opts.demoDefault) {
-        finish(opts.demoDefault, "demo");
         return;
       }
       if (code === "not-allowed" || code === "service-not-allowed") {
@@ -229,7 +163,6 @@ export function listen(opts: ListenOptions): ListenHandle {
       if (settled) return;
       const text = (finals + " " + interim).trim();
       if (text) finish(text);
-      else if (opts.fallbackOnError && opts.demoDefault) finish(opts.demoDefault, "demo");
       else fail("no-speech");
     };
 
@@ -245,11 +178,7 @@ export function listen(opts: ListenOptions): ListenHandle {
 
     recognition.start();
   } catch {
-    if (opts.fallbackOnError && opts.demoDefault) {
-      setTimeout(() => finish(opts.demoDefault, "demo"), 400);
-    } else {
-      fail("start-failed");
-    }
+    fail("start-failed");
   }
 
   return {

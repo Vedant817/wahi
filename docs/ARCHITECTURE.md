@@ -1,24 +1,22 @@
 # Architecture and operating boundaries
 
-React renders the stage, customer and worker views. `useWahi` constructs/disposes an engine in an effect. `WahiEngine` owns the conversation state machine, run cancellation token, current draft, readback coverage and simulated call. `parse.ts` provides deterministic extraction/correction and strict confirmation rather than a general model.
+React renders the workspace (`MemoryPanel`), customer phone (`CustomerPhone`), worker phone (`WorkerPhone`), and the agreed-clause viewer. `useWahi` binds the lifecycle of `WahiEngine`, which orchestrates the conversation state machine, run cancellation tokens, readback coverage, typed fallback, queue flush, and optional room sync. `parse.ts` performs deterministic bilingual Hindi/Hinglish/English extraction rather than calling any external LLM.
 
-## Data and events
+## Data, persistence and room sync
 
-A job has an owner, six typed clauses, language and delivery status. Draft changes remain separate until explicit confirmation. Same-origin localStorage persists synthetic memories; BroadcastChannel and storage events synchronize windows. Monotonic update timestamps order sequential changes. This transport does not provide a distributed lock, cross-device sync or concurrent-write merge: use one customer and one worker writer per job. Invalid persisted shapes fall back safely. Local sound features are not copied from another window.
+- Each `Job` holds participants, six clauses, language and status. A pending request retains the repeat baseline so decline or withdrawal can restore it. A worker change is stored as a proposal until the customer accepts it.
+- `store.ts` validates persisted state against strict structural checks, emits `storageWarning` if browser storage fails, synchronizes same-origin tabs via `BroadcastChannel`/`storage`, and reconciles updates monotonically via `updatedAt`. Empty workspaces can bootstrap cleanly from an existing server room.
+- Optional room sync (`GET/PUT /api/rooms/{room}`) shares one selected order through a randomly generated 128-bit link. Server memory is bounded to 200 rooms and 128 KiB per room. The server atomically compares the expected room revision before each write and returns the current snapshot on a conflict. The relay strips voice profiles. Anyone holding the link can read and update that room. Rooms expire after 24 hours without a write or on backend restart.
 
-## Audio lifecycle
+## Audio & speech pipeline
 
-`listen.ts` wraps browser recognition, bounded timeouts, abort and explicit scripted mode. `speech.ts` selects only matching language voices and reports missing/error/timeout playback. `mic.ts` handles local energy, silence and experimental voice features. Cancellation invalidates the current run, aborts recognition, stops speech and releases media tracks, including permission requests resolving after reset. Browser recognition can send audio to its provider.
-
-## Trust boundaries
-
-A local Python speech backend runs beside nginx; no secret API, public relay or real telephony is used. The origin stores synthetic order text and a local experimental voice profile. Authentication, encryption at rest, consent management, private transport and real call economics are required before real personal data or physical-phone delivery. Local storage is not a production record of consent.
+- `local-speech.ts` checks `/api/speech-status` and records WebM, Ogg or MP4 with `MediaRecorder`. It uploads in-memory audio to `/api/transcribe` with one retry on `429` and a 30-second deadline. Auto language detection applies to the first utterance.
+- `backend/app.py` bounds uploads to 8 MiB and up to 60 seconds of decoded audio, uses PyAV to decode, and serves CPU inference through `faster-whisper small`. It returns `text`, `language`, and `detectedLanguage`.
+- `speech.ts` prefers matching browser `speechSynthesis` voices (`hi-*`/`en-*`) and otherwise requests bounded in-memory `espeak-ng` WAV audio from `/api/speak` (`tts_slot` waits up to `1.5s`, retries `429` once). If playback fails, the review continues on screen. The user can also choose **Silent visual readback**.
+- Cancellation invalidates `runId`, aborts fetches/recognition, stops speech playback, and releases media tracks cleanly.
 
 ## Build and operations
 
-Node 22.12+ LTS, locked npm dependencies, Vitest 5, TypeScript and Vite build. Docker multi-stage build serves static assets via nginx on host port 3000; health checks probe the actual main screen. CI definition repeats check/test/build/audit/deck and Compose startup. Hosted CI evidence is separate from local passing checks. The PDF is regenerated using `npm run deck`; the app does not import the PDF generator.
-
-
-## Brave local speech repair
-
-`local-speech.ts` checks `/api/speech-status` and records via MediaRecorder when the model is available. It uploads the real recording to `/api/transcribe`; no scripted text is inserted. Whisper tiny runs on CPU with a cached model. Audio is bounded to 8 MiB / 60 seconds and kept in memory only. A 30-second client deadline prevents an indefinitely processing button. `/api/speak` returns a bounded in-memory espeak-ng WAV when the device has no matching voice. Browser ASR API exposure is not proof its service works; Brave was reproduced returning network immediately. See BRAVE_FIX.md for evidence and human-verification limits.
+- Node 22.12+ LTS, locked npm dependencies, Vitest 5, TypeScript 5.8, and Vite 6.
+- Multi-stage Docker Compose serves the built SPA via `nginx` on port `3000` proxying `/api/*` to the FastAPI speech service on port `8000` (with cached `speech-models` volume).
+- `npm run deck` regenerates `deliverables/WAHI_Pitch_Deck.pdf` via PDFKit without modifying application runtime bundles.

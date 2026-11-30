@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WahiEngine } from "./engine";
-import { BED_MISHEAR, MUMMY_ORDER } from "../data/script";
-import type { ListenResult } from "./listen";
 
 const mic = vi.hoisted(() => ({ allowed: true }));
 vi.mock("./mic", () => ({
@@ -14,7 +12,6 @@ vi.mock("./mic", () => ({
   compareProfiles: () => 0,
 }));
 
-let engine: WahiEngine;
 beforeEach(() => {
   vi.useFakeTimers();
   mic.allowed = true;
@@ -24,115 +21,220 @@ beforeEach(() => {
   vi.stubGlobal("sessionStorage", storage);
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { search: "" } }));
-  engine = new WahiEngine();
-  engine.setFlag("muteTts", true);
 });
-afterEach(() => { engine.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-async function scenario(kind: Parameters<WahiEngine["runScenario"]>[0]) {
-  const result = engine.runScenario(kind);
-  await vi.advanceTimersByTimeAsync(60000);
-  await result;
-}
+describe("saved orders", () => {
+  it("starts empty, creates custom orders, accepts typed changes, and handles worker decline", async () => {
+    const ws = new WahiEngine("stage");
+    ws.toggleSilentReadback(true);
+    expect(ws.getSnapshot().state.jobs).toHaveLength(0);
+    await ws.bol();
+    expect(ws.getSnapshot().view.phase).toBe("error");
 
-describe("conversation acceptance boundaries", () => {
-  function mockHearing(answer: (kind: string) => string | null) {
-    vi.spyOn(engine as unknown as { hear: (kind: string) => Promise<ListenResult | null> }, "hear")
-      .mockImplementation(async kind => {
-        const text = answer(kind);
-        return text === null ? null : { transcript: text, alternatives: [text], via: "demo", lang: "hi" };
-      });
-  }
-  it("stops rather than choosing the first job after unclear replies", async () => {
-    mockHearing(() => null);
-    await scenario("twojobs");
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().state.jobs.every(j => ["open", "draft"].includes(j.status))).toBe(true);
-  });
-  it("does not edit Priya's memory when a different speaker cannot be identified", async () => {
-    mockHearing(kind => kind === "order" ? MUMMY_ORDER : null);
-    const before = structuredClone(engine.getSnapshot().state.jobs[0].clauses);
-    await scenario("mummy");
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().state.jobs[0].clauses).toEqual(before);
-  });
-  it("does not guess an unresolved noisy colour", async () => {
-    mockHearing(kind => kind === "order" ? BED_MISHEAR : null);
-    await scenario("noisy");
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("open");
-  });
-  it("reads the stored agreement for a bare wahi", async () => {
-    mockHearing(kind => kind === "order" ? "wahi" : "theek hai");
-    const before = structuredClone(engine.getSnapshot().state.jobs[0].clauses);
-    await scenario("order");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("ringing");
-    expect(engine.getSnapshot().state.jobs[0].clauses).toEqual(before);
-  });
-  it("bounds retries for unsupported utterances", async () => {
-    mockHearing(() => "zebra spaceship");
-    await scenario("order");
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("open");
-  });
-  it("starts a repeat with fresh change markers against the latest agreement", async () => {
-    await scenario("barge");
-    const call = engine.answerCall();
-    await vi.advanceTimersByTimeAsync(60000); await call;
-    const reply = engine.workerReply("haan");
-    await vi.advanceTimersByTimeAsync(10000); await reply;
-    mockHearing(kind => kind === "order" ? "wahi" : "theek hai");
-    await scenario("order");
-    expect(engine.getSnapshot().state.jobs[0].clauses.every(c => !c.changed && c.source === "memory")).toBe(true);
-    expect(engine.getSnapshot().state.jobs[0].clauses.find(c => c.id === "colour")?.value).toBe("Yellow");
-  });
-  it("reads and confirms a scripted order before ringing, then waits for an explicit worker reply", async () => {
-    const flow = engine.runScenario("order");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("open");
+    const id = ws.createMemory({
+      customerName: "Ananya",
+      workerName: "Ramesh",
+      title: "Wedding lehenga",
+      lang: "en",
+      clauses: [
+        { id: "garment", value: "Green lehenga" },
+        { id: "fit", value: "Waist fitted" },
+        { id: "colour", value: "Green" },
+        { id: "place", value: "Sector 14, behind Park" },
+        { id: "time", value: "6 pm" },
+        { id: "person", value: "Ramesh picks up" },
+      ],
+    });
+    expect(ws.getSnapshot().state.jobs).toHaveLength(1);
+    expect(ws.getSnapshot().view.jobId).toBe(id);
+
+    const submitFlow = ws.submitText("Ramesh ko mat bhejna, Suresh ko bhejna, tomorrow 4:30 pm");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ws.getSnapshot().view.phase).toBe("speaking");
+    await ws.submitText("yes");
+    expect(ws.getSnapshot().state.jobs[0].status).toBe("open");
     await vi.advanceTimersByTimeAsync(60000);
-    await flow;
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("ringing");
-    const call = engine.answerCall();
-    await vi.advanceTimersByTimeAsync(60000);
-    await call;
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("in_call");
-    const reply = engine.workerReply("time");
+    expect(ws.getSnapshot().view.phase).toBe("confirm");
+    await ws.submitText("yes send it");
     await vi.advanceTimersByTimeAsync(10000);
-    await reply;
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("accepted");
-    expect(engine.getSnapshot().state.jobs[0].clauses.find(c => c.id === "time")?.value).toBe("Dopahar");
+    await submitFlow;
+    const sentJob = ws.getSnapshot().state.jobs[0];
+    expect(sentJob.status).toBe("ringing");
+    expect(sentJob.clauses.find(c => c.id === "person")?.value).toMatch(/Suresh comes, not Ramesh/i);
+    expect(sentJob.clauses.find(c => c.id === "time")?.value).toBe("Kal 4:30 pm");
+
+    ws.declineCall(id);
+    expect(ws.getSnapshot().state.jobs[0].status).toBe("open");
+    expect(ws.getSnapshot().state.jobs[0].workerNote).toMatch(/Ramesh/i);
+    expect(ws.getSnapshot().state.jobs[0].clauses.find(c => c.id === "time")?.value).toBe("6 pm");
+
+    // Inline clause edit preserves full address and re-arms typed confirmation immediately.
+    const edited = await ws.editClause("place", "MG Road, near Metro Gate 2");
+    expect(edited).toBe(true);
+    expect(ws.getSnapshot().view.draft?.find(c => c.id === "place")?.value).toBe("MG Road, near Metro Gate 2");
+    await vi.advanceTimersByTimeAsync(60000);
+    await ws.submitText("theek hai na");
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(ws.getSnapshot().state.jobs[0].status).toBe("ringing");
+    // Worker can answer and interrupt readback immediately via typed correction.
+    const answerFlow = ws.answerCall(id);
+    expect(ws.getSnapshot().state.jobs[0].status).toBe("in_call");
+    expect(ws.getSnapshot().view.workerTalking).toBe(true);
+    const workerReplyFlow = ws.workerReply("kal 5 pm");
+    await vi.advanceTimersByTimeAsync(15000);
+    await Promise.allSettled([answerFlow, workerReplyFlow]);
+    const proposedJob = ws.getSnapshot().state.jobs[0];
+    expect(proposedJob.status).toBe("review");
+    expect(proposedJob.proposal?.value).toBe("Kal 5 pm");
+    expect(proposedJob.clauses.find(c => c.id === "time")?.value).toBe("6 pm");
+    ws.respondToProposal(id, true);
+    const finalJob = ws.getSnapshot().state.jobs[0];
+    expect(finalJob.status).toBe("accepted");
+    expect(finalJob.clauses.find(c => c.id === "time")?.value).toBe("Kal 5 pm");
+    expect(finalJob.clauses.find(c => c.id === "time")?.changed).toBe(true);
+    ws.destroy();
   });
-  it("keeps an accepted offline order queued until signal returns", async () => {
-    await scenario("offline");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("queued");
-    expect(engine.getSnapshot().view.callPhase).toBe("none");
-    engine.signalBack();
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("ringing");
+
+  it("falls back to visual prompts in workspace mode when speech playback fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
+    const ws = new WahiEngine("stage");
+    ws.toggleSilentReadback(false);
+    const id = ws.createMemory({
+      customerName: "Ananya",
+      workerName: "Ramesh",
+      title: "Wedding blouse",
+      lang: "en",
+      clauses: [
+        { id: "garment", value: "Green blouse" },
+        { id: "fit", value: "Waist fitted" },
+        { id: "colour", value: "Green" },
+        { id: "place", value: "Sector 14" },
+        { id: "time", value: "6 pm" },
+        { id: "person", value: "Ramesh picks up" },
+      ],
+    });
+    const submitFlow = ws.submitText("yellow colour");
+    await vi.advanceTimersByTimeAsync(60000);
+    await ws.submitText("yes send it");
+    await vi.advanceTimersByTimeAsync(10000);
+    await submitFlow;
+    const snap = ws.getSnapshot();
+    expect(snap.view.error).toBeNull();
+    expect(snap.flags.muteTts).toBe(true);
+    expect(snap.state.jobs.find(j => j.id === id)?.status).toBe("ringing");
+    ws.destroy();
   });
-  it("isolates Mummy's edits from Priya's measurements", async () => {
-    const before = structuredClone(engine.getSnapshot().state.jobs[0].clauses);
-    await scenario("mummy");
-    expect(engine.getSnapshot().state.jobs[0].clauses).toEqual(before);
-    expect(engine.getSnapshot().state.jobs[1].status).toBe("ringing");
+
+  it("surfaces the next ringing order immediately when an active call ends", async () => {
+    const ws = new WahiEngine("worker");
+    ws.toggleSilentReadback(true);
+    const idA = ws.createMemory({
+      customerName: "Ananya",
+      workerName: "Ramesh",
+      title: "Job A",
+      lang: "en",
+      clauses: [
+        { id: "garment", value: "Green blouse" },
+        { id: "fit", value: "Fitted" },
+        { id: "colour", value: "Green" },
+        { id: "place", value: "Street 1" },
+        { id: "time", value: "5 pm" },
+        { id: "person", value: "Ramesh comes" },
+      ],
+    });
+    const idB = ws.createMemory({
+      customerName: "Meera",
+      workerName: "Ramesh",
+      title: "Job B",
+      lang: "en",
+      clauses: [
+        { id: "garment", value: "Blue kurta" },
+        { id: "fit", value: "Loose" },
+        { id: "colour", value: "Blue" },
+        { id: "place", value: "Street 2" },
+        { id: "time", value: "6 pm" },
+        { id: "person", value: "Ramesh comes" },
+      ],
+    });
+    const jobA = ws.getSnapshot().state.jobs.find(j => j.id === idA)!;
+    const jobB = ws.getSnapshot().state.jobs.find(j => j.id === idB)!;
+    const internal = ws as unknown as { updateJob: (job: typeof jobA) => void };
+    internal.updateJob({ ...jobA, status: "ringing", updatedAt: jobA.updatedAt + 1 });
+    const answerA = ws.answerCall(idA);
+    internal.updateJob({ ...jobB, status: "ringing", updatedAt: jobA.updatedAt + 2 });
+    const acceptA = ws.workerReply("haan");
+    await vi.advanceTimersByTimeAsync(15000);
+    await Promise.allSettled([answerA, acceptA]);
+
+    const afterA = ws.getSnapshot();
+    expect(afterA.state.jobs.find(j => j.id === idA)?.status).toBe("accepted");
+    expect(afterA.view.callPhase).toBe("ringing");
+    expect(afterA.view.workerJobId).toBe(idB);
+
+    // Declining B when nothing else is ringing keeps the ended call screen.
+    ws.declineCall(idB);
+    const afterB = ws.getSnapshot();
+    expect(afterB.view.callPhase).toBe("ended");
+    expect(afterB.view.workerJobId).toBe(idB);
+    ws.destroy();
   });
-  it("repairs only the interrupted colour clause", async () => {
-    await scenario("barge");
-    const clauses = engine.getSnapshot().state.jobs[0].clauses;
-    expect(clauses.find(c => c.id === "colour")?.value).toBe("Yellow");
-    expect(clauses.find(c => c.id === "fit")?.value).toMatch(/loose/i);
-    expect(clauses.filter(c => c.source === "correction").map(c => c.id)).toEqual(["colour"]);
+
+  it("does not decline another order when the requested call is already gone", () => {
+    const ws = new WahiEngine("worker");
+    ws.toggleSilentReadback(true);
+    const idA = ws.createMemory({
+      customerName: "Ananya", workerName: "Ramesh", title: "Job A", lang: "en",
+      clauses: [
+        { id: "garment", value: "Green blouse" }, { id: "fit", value: "Fitted" },
+        { id: "colour", value: "Green" }, { id: "place", value: "Street 1" },
+        { id: "time", value: "5 pm" }, { id: "person", value: "Ramesh comes" },
+      ],
+    });
+    const idB = ws.createMemory({
+      customerName: "Meera", workerName: "Ramesh", title: "Job B", lang: "en",
+      clauses: [
+        { id: "garment", value: "Blue kurta" }, { id: "fit", value: "Loose" },
+        { id: "colour", value: "Blue" }, { id: "place", value: "Street 2" },
+        { id: "time", value: "6 pm" }, { id: "person", value: "Ramesh comes" },
+      ],
+    });
+    const internal = ws as unknown as { updateJob: (job: { id: string; status: string }) => void };
+    const jobA = ws.getSnapshot().state.jobs.find(j => j.id === idA)!;
+    const jobB = ws.getSnapshot().state.jobs.find(j => j.id === idB)!;
+    internal.updateJob({ ...jobA, status: "ringing" });
+    internal.updateJob({ ...jobB, status: "in_call" });
+    ws.declineCall("missing-order");
+    const snap = ws.getSnapshot();
+    expect(snap.state.jobs.find(j => j.id === idA)?.status).toBe("ringing");
+    expect(snap.state.jobs.find(j => j.id === idB)?.status).toBe("in_call");
+    ws.destroy();
   });
-  it("does not fabricate input or confirmation when microphone access fails", async () => {
-    mic.allowed = false;
-    await engine.bol();
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().view.transcript).toBe("");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("open");
-  });
-  it("does not send an order when audible readback is unavailable", async () => {
-    engine.setFlag("muteTts", false);
-    await scenario("order");
-    expect(engine.getSnapshot().view.phase).toBe("error");
-    expect(engine.getSnapshot().state.jobs[0].status).toBe("open");
+
+  it("resets the conversation when another view accepts the order", async () => {
+    const ws = new WahiEngine("stage");
+    ws.toggleSilentReadback(true);
+    const id = ws.createMemory({
+      customerName: "Ananya", workerName: "Ramesh", title: "Job A", lang: "en",
+      clauses: [
+        { id: "garment", value: "Green blouse" }, { id: "fit", value: "Fitted" },
+        { id: "colour", value: "Green" }, { id: "place", value: "Street 1" },
+        { id: "time", value: "5 pm" }, { id: "person", value: "Ramesh comes" },
+      ],
+    });
+    const internal = ws as unknown as { updateJob: (job: { id: string; status: string; acceptedAt?: number }) => void };
+    internal.updateJob({ ...ws.getSnapshot().state.jobs[0], status: "ringing" });
+    const answer = ws.answerCall(id);
+    expect(ws.getSnapshot().view.phase).toBe("speaking");
+    const current = ws.getSnapshot().state.jobs[0];
+    internal.updateJob({ ...current, status: "accepted", acceptedAt: Date.now() });
+    const snap = ws.getSnapshot();
+    expect(snap.view.callPhase).toBe("ended");
+    expect(snap.view.phase).toBe("done");
+    expect(snap.view.listeningFor).toBeNull();
+    await vi.advanceTimersByTimeAsync(15000);
+    await Promise.allSettled([answer]);
+    expect(ws.getSnapshot().view.phase).not.toBe("speaking");
+    ws.destroy();
   });
 });

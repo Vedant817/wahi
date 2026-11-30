@@ -28,7 +28,7 @@ describe("local microphone transcription", () => {
     const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ text: "waist a little loose" }) });
     vi.stubGlobal("fetch", request);
     const processing = vi.fn();
-    const handle = recordForTranscription({ demoDefault: "never use this sample", lang: "en-IN", onProcessing: processing });
+    const handle = recordForTranscription({ lang: "en-IN", onProcessing: processing });
     await vi.waitFor(() => expect(instance?.state).toBe("recording"));
     handle.stop();
     const result = await handle.promise;
@@ -43,7 +43,7 @@ describe("local microphone transcription", () => {
   });
   it("rejects an empty service transcript instead of inserting confirmation", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ text: "" }) }));
-    const handle = recordForTranscription({ demoDefault: "theek hai" });
+    const handle = recordForTranscription({});
     const assertion = expect(handle.promise).rejects.toMatchObject({ code: "no-speech" });
     await vi.waitFor(() => expect(instance.state).toBe("recording"));
     handle.stop(); await assertion;
@@ -52,7 +52,7 @@ describe("local microphone transcription", () => {
     let release: (stream: unknown) => void = () => {};
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => new Promise(resolve => { release = resolve; }) } });
     const request = vi.fn(); vi.stubGlobal("fetch", request);
-    const handle = recordForTranscription({ demoDefault: "haan" });
+    const handle = recordForTranscription({ lang: "hi-IN" });
     const assertion = expect(handle.promise).rejects.toMatchObject({ code: "aborted" });
     handle.cancel();
     release({ getTracks: () => [{ stop: trackStop }] });
@@ -60,15 +60,24 @@ describe("local microphone transcription", () => {
     await vi.waitFor(() => expect(trackStop).toHaveBeenCalledOnce());
     expect(request).not.toHaveBeenCalled();
   });
-  it("reports model loading in Brave without trying a broken native service", async () => {
+  it("reports model loading without trying a remote recognizer", async () => {
     vi.stubGlobal("navigator", { brave: {} });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ status: "loading", available: false }) }));
-    await expect(listenAutomatically({ demoDefault: "haan" }).promise).rejects.toMatchObject({ code: "model-loading" });
+    await expect(listenAutomatically({ lang: "hi-IN" }).promise).rejects.toMatchObject({ code: "model-loading" });
+  });
+  it("refuses browser recognition when the local speech service is unavailable", async () => {
+    const SpeechRecognition = vi.fn();
+    vi.stubGlobal("SpeechRecognition", SpeechRecognition);
+    vi.stubGlobal("webkitSpeechRecognition", SpeechRecognition);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    await expect(listenAutomatically({ lang: "hi-IN" }).promise).rejects.toMatchObject({ code: "local-unavailable" });
+    expect(SpeechRecognition).not.toHaveBeenCalled();
+    expect(speechErrorMessage("local-unavailable")).toContain("every browser");
   });
   it("settles stalled transcription instead of leaving the button processing forever", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    const handle = recordForTranscription({ demoDefault: "haan" });
+    const handle = recordForTranscription({ lang: "hi-IN" });
     const assertion = expect(handle.promise).rejects.toMatchObject({ code: "transcription-timeout" });
     await vi.advanceTimersByTimeAsync(0);
     handle.stop();

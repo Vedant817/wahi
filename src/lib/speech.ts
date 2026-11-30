@@ -154,20 +154,27 @@ export function speak(text: string, opts: SpeakOptions): SpeakHandle {
   const voice = pickVoice(opts.lang);
   if (!voice) {
     timeout = setTimeout(() => { localAudio?.pause(); finish(false); }, 30000);
-    void fetch("/api/speak", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language: opts.lang }), signal: controller.signal,
-    }).then(async response => {
-      if (!response.ok) { finish(false); return; }
-      const blob = await response.blob();
-      if (settled) return;
-      audioUrl = URL.createObjectURL(blob);
-      localAudio = new Audio(audioUrl);
-      localAudio.onended = () => finish(true);
-      localAudio.onerror = () => finish(false);
-      await localAudio.play();
-      opts.onStart?.();
-    }).catch(() => finish(false));
+    const requestAudio = (retried: boolean) => {
+      void fetch("/api/speak", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language: opts.lang }), signal: controller.signal,
+      }).then(async response => {
+        if (response.status === 429 && !retried && !settled) {
+          setTimeout(() => requestAudio(true), 250);
+          return;
+        }
+        if (!response.ok) { finish(false); return; }
+        const blob = await response.blob();
+        if (settled) return;
+        audioUrl = URL.createObjectURL(blob);
+        localAudio = new Audio(audioUrl);
+        localAudio.onended = () => finish(true);
+        localAudio.onerror = () => finish(false);
+        await localAudio.play();
+        opts.onStart?.();
+      }).catch(() => finish(false));
+    };
+    requestAudio(false);
     return { promise, cancel, get cancelled() { return cancelled; } };
   }
 

@@ -2,42 +2,42 @@ import PDFDocument from "pdfkit";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { finished } from "node:stream/promises";
 
-// Concise English rendering of docs/PITCH_DECK.md. All market figures are hypotheses.
+// Concise English rendering of docs/PITCH_DECK.md. All market and pilot targets are hypotheses.
 const slides = [
   ["Say only what changed.", "WAHI", [
-    "A voice-first prototype for repeat neighbourhood tailoring orders.",
-    "Start with the last agreed job. Speak a change in Hindi, Hinglish or English. Hear every detail. Repair one clause. Confirm before delivery.",
-    "One core flow, built without API keys or paid service accounts. Worker delivery is a browser call simulation.",
+    "A free, zero-key voice-first web app for repeat neighbourhood orders in Hindi, Hinglish, or English.",
+    "Start from an agreed six-clause baseline. Speak or type only what changed, verify short clauses, edit inline or interrupt to repair, and confirm before syncing the call to the worker.",
+    "Runs key-free with Docker Compose on localhost:3000; cross-browser room links work alongside a simulated worker call.",
   ]],
   ["The agreement lives in two memories.", "Problem and users", [
-    "Priya shares a handset with her mother. She wants the Diwali blouse again, with a looser waist and a different pickup time.",
-    "Salim is busy cutting and stitching. A detail can drift across calls, voice notes and several open jobs.",
-    "The problem: preserve the agreed version without asking either person to fill out a new order form.",
+    "Customers and families juggle repeat tailoring or tiffin instructions across noisy calls, voice notes, and shared handsets without wanting to refill a form every time.",
+    "Busy tailors and local workers handle multiple active jobs while working; one missed measurement, landmark, or pickup-time change causes costly rework.",
+    "The problem: keep one shared, diffed baseline without forcing new-order data entry.",
   ]],
-  ["One order. Six spoken details.", "Product", [
-    "Remember garment, fit, colour, place, time and who comes. Parse only a bounded tailoring vocabulary.",
-    "Read each detail back. An interruption reopens only that clause. Unclear job, speaker or colour answers pause rather than choose for the customer.",
-    "Explicit confirmation gates delivery. The worker hears accepted clauses, accepts or corrects one detail in the simulated call.",
+  ["One order. Six live clauses.", "Product", [
+    "Stores Item, Fit/Spec, Colour/Variant, Place, Time, and Who comes. The customer creates every saved order. The workspace starts empty.",
+    "Parses bilingual negations, spoken/24h times, custom addresses, and fit edits deterministically; asks when job, owner, or colour is ambiguous rather than guessing.",
+    "Share only the selected order. The worker sees all six details and can accept the version or propose a change. A counterproposal needs customer approval.",
   ]],
-  ["A shared phone should not mix two jobs.", "Prototype boundaries", [
-    "Separate blouse and kurta memories. Different voice is an explicit demo control; experimental audio comparison is not authentication.",
-    "Ask when two jobs are open. Clarify misheard colour or waist. Queue a confirmed order during signal-loss simulation.",
-    "Scenario buttons use scripted transcripts. No real telephone call is placed. Offline live speech recognition is not guaranteed.",
+  ["Built for real browser & handset limits.", "Prototype boundaries", [
+    "Typed fallback on both customer and worker phones ensures noisy environments or mic refusals never block completion; inline clause edits preserve exact addresses.",
+    "Pending writes retry when the room returns. Customers can withdraw an unanswered request, and the relay rejects updates to obsolete versions.",
+    "A change applies only to the selected saved order. Unclear speech asks again instead of filling in a sample.",
   ]],
   ["Start with one neighbourhood.", "Market and launch hypothesis", [
-    "Recruit ten tailors and 100 repeat-customer households in Bengaluru. These are recruitment targets, not measured demand or a market-size claim.",
-    "Visit tailors, demonstrate an alteration order and observe consented repeat bookings. Measure baseline detail errors and worker interruption cost.",
-    "Pilot hypotheses: 60% of repeat bookings start from memory; 80% settle in one worker interaction; fewer than 10% abandon readback. No pilot results exist yet.",
+    "Recruit 10 tailors and 100 repeat-customer households in Bengaluru. These are recruitment targets, not measured demand or a market-size claim.",
+    "Visit tailors, demonstrate alteration and repeat orders, and observe consented repeat bookings to measure baseline detail errors and worker interruption cost.",
+    "Pilot hypotheses: 60% of repeat bookings start from memory; 80% settle in one worker pass; fewer than 10% abandon readback. No pilot results exist yet.",
   ]],
-  ["No keys today. Real costs to validate next.", "Dependencies and risks", [
-    "React, TypeScript, Vite, browser recording, local Whisper tiny transcription, espeak-ng readback and local browser storage. Docker Compose starts the main screen without secrets.",
-    "The free speech model downloads once, then transcribes on CPU in the local Docker service. Audio is not retained. Accuracy varies; local fallback voices are robotic. Native browser recognition, when used, may process audio at its provider.",
-    "Production needs consent, private authenticated data transport and reliable speech. Real keypad-phone delivery would introduce telecom and speech-provider costs. No external public relay is enabled.",
+  ["Zero API keys today. Clear scaling costs.", "Dependencies and risks", [
+    "React, TypeScript, browser MediaRecorder, CPU faster-whisper small speech recognition, espeak-ng readback, and temporary one-order room sharing.",
+    "The free Whisper small model downloads once into Docker volume storage and transcribes audio in memory with zero retention or external keys.",
+    "Production rollout requires authenticated storage, consent records, stronger regional/noise ASR benchmarks, and telecom/TTS cost modelling if adding real PSTN calls.",
   ]],
-  ["Prove the conversation before scaling.", "Validation and next milestone", [
-    "Automated checks cover parser semantics, confirmation boundaries, corrections, speaker/job isolation and offline queue behaviour. These checks do not measure live speech accuracy.",
-    "The guided browser checklist lets a human verify microphone input, audible readback, interruption and worker correction. Exported results are explicitly self-reported.",
-    "Next: complete target-device voice checks, record an honest demo under three minutes, review public repository packaging, then test consented bookings before any real telephony pilot.",
+  ["What we tested.", "Validation and next milestone", [
+    "Local frontend and backend regression suites, TypeScript, Vite build, Docker Compose health, and production dependency audit.",
+    "Browserbase exercised the typed customer-to-worker journey at 390 px. Synthetic speech exercised browser recording and local transcription. Human speech accuracy and listening quality remain open.",
+    "Open gates before portal submission: human live microphone speech & listening checks, hosted CI execution, repository publication, and a <=3-min uploaded YouTube demo.",
   ]],
 ];
 
@@ -58,7 +58,7 @@ for (const [index, [title, category, paragraphs]] of slides.entries()) {
   }
   if (y > 495) throw new Error(`Slide ${index + 1} overflows: ${y}`);
   doc.strokeColor("#584b64").moveTo(52, 492).lineTo(908, 492).stroke();
-  doc.fillColor("#c7b9d1").fontSize(11).text("WAHI / Working prototype / Simulated worker call", 52, 507);
+  doc.fillColor("#c7b9d1").fontSize(11).text("WAHI / Working prototype / Zero-key local speech & room sync", 52, 507);
   doc.text(`${index + 1} / ${slides.length}`, 850, 507, { width: 58, align: "right" });
 }
 doc.end();

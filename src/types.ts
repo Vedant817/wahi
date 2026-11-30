@@ -15,11 +15,13 @@ export type Clause = {
   source?: ClauseSource;
 };
 
-export type JobStatus = "draft" | "open" | "queued" | "ringing" | "in_call" | "accepted";
+export type JobStatus = "draft" | "open" | "queued" | "ringing" | "in_call" | "review" | "accepted";
 
 export type Job = {
   id: string;
-  owner: "priya" | "mummy";
+  owner: string;
+  customerName: string;
+  workerName: string;
   title: string;
   status: JobStatus;
   clauses: Clause[];
@@ -28,6 +30,9 @@ export type Job = {
   acceptedAt?: number;
   queuedAt?: number;
   callStartedAt?: number;
+  workerNote?: string | null;
+  previousAgreement?: { clauses: Clause[]; lang: Language; acceptedAt?: number };
+  proposal?: Clause;
 };
 
 export type VoiceProfile = {
@@ -42,7 +47,7 @@ export type WahiState = {
   jobs: Job[];
   activeJobId: string | null;
   voiceProfile: VoiceProfile | null;
-  lastSpeaker: "priya" | "mummy";
+  lastSpeaker: string | null;
   room: string;
   syncEnabled: boolean;
   updatedAt: number;
@@ -67,6 +72,8 @@ export type CallPhase = "none" | "ringing" | "in_call" | "ended";
 export type EngineView = {
   phase: ViewPhase;
   transcript: string;
+  customerTranscript: string;
+  workerTranscript: string;
   prompt: string | null;
   activeClause: ClauseId | null;
   draft: Clause[] | null;
@@ -75,6 +82,7 @@ export type EngineView = {
   listeningFor: ListenTarget;
   error: string | null;
   note: string | null;
+  storageWarning: string | null;
   micLevel: number;
   micReady: boolean;
   unsupported: boolean;
@@ -89,20 +97,22 @@ export type EngineView = {
   lang: Language;
 };
 
-export type EngineSnapshot = {
-  inputMode: "live" | "scripted";
-  view: EngineView;
-  state: WahiState;
-  flags: DemoFlags;
-  syncStatus: "off" | "connecting" | "live" | "error";
-  role: "stage" | "customer" | "worker";
-  events: Array<{ id: number; text: string; at: number }>;
+export type MemoryInput = {
+  customerName: string;
+  workerName: string;
+  title: string;
+  lang: Language;
+  clauses: Array<{ id: ClauseId; value: string }>;
 };
 
-export type DemoFlags = {
-  forceDifferentVoice: boolean;
-  forceOffline: boolean;
-  openSecondJob: boolean;
-  autoBargeIn: boolean;
-  muteTts: boolean;
+export type EngineSnapshot = {
+  autoInputLanguage: boolean;
+  view: EngineView;
+  state: WahiState;
+  flags: { muteTts: boolean };
+  syncStatus: import("./lib/relay").SyncStatus;
+  roomJobId: string | null;
+  roomWritePending: boolean;
+  role: "stage" | "customer" | "worker";
+  events: Array<{ id: number; text: string; at: number }>;
 };

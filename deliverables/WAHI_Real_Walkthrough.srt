@@ -1,0 +1,39 @@
+1
+00:00:00,400 --> 00:00:06,600
+WAHI starts empty. You save your own repeat order. Nothing is preloaded.
+
+2
+00:00:28,000 --> 00:00:34,400
+Type a real order. These names are entered now. They are not stored in the app.
+
+3
+00:00:34,800 --> 00:00:37,600
+Save the agreement in this browser.
+
+4
+00:00:44,000 --> 00:00:49,600
+The room is connected. The worker link is live until the room expires.
+
+5
+00:00:58,000 --> 00:01:01,900
+Type only what changed. The colour is yellow.
+
+6
+00:01:16,000 --> 00:01:22,300
+Fix one line directly. The place becomes Sector 18, behind the park.
+
+7
+00:01:32,000 --> 00:01:36,800
+Confirm in words. Nothing is sent until you say theek hai.
+
+8
+00:01:44,000 --> 00:01:49,900
+The worker answers in the browser and proposes 5 pm instead of 6 pm.
+
+9
+00:01:58,000 --> 00:02:04,000
+The customer approves 5 pm. Both sides show the same accepted order.
+
+10
+00:02:11,500 --> 00:02:17,700
+Local voice is off, so this change was typed. The call stays in the browser.

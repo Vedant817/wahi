@@ -1,6 +1,6 @@
 # Integration resolution (28 November 2026)
 
-The findings below are the initial independent review record. They have since been repaired and covered by the integrated suite, except the explicitly unverified human/live checks. A subsequent independent final review found accepted-order rendering and stale change-marker defects; both were repaired and a repeat-order regression added. See VERIFICATION.md for the current 59-test, Docker, PDF and browser evidence. Historical line numbers/counts below refer to the initial review snapshot.
+The findings and counts below describe the initial independent review. See [verification evidence](VERIFICATION.md) for the current browser journeys, automated checks, and open human speech checks.
 
 # Independent QA findings
 

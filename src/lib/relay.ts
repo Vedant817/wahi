@@ -1,2 +1,2 @@
-/** Public relay transport was removed: order state stays on this origin. */
-export type SyncStatus = "off" | "connecting" | "live" | "error";
+/** Status of the optional same-origin order room relay. */
+export type SyncStatus = "off" | "connecting" | "live" | "error" | "unavailable";
